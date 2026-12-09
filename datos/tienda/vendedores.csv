@@ -1,0 +1,39 @@
+vendedor_id,nombre,sucursal_id,cargo,jefe_id,fecha_ingreso
+1,Francisco Ramírez,,Gerente comercial,,2014-09-01
+2,Joaquín Bravo,1,Jefe de tienda,1,2015-01-16
+3,Gonzalo Reyes,1,Vendedor,2,2015-04-06
+4,Lorena Ramírez,1,Vendedor,2,2015-05-21
+5,Héctor Orellana,1,Vendedor,2,2017-05-21
+6,Valentina Silva,1,Vendedor,2,2015-04-23
+7,Luis Gómez,2,Jefe de tienda,1,2017-06-30
+8,Valentina Figueroa,2,Vendedor,7,2017-08-31
+9,Isidora Jara,2,Vendedor,7,2018-03-30
+10,Javiera Castillo,2,Vendedor,7,2017-12-29
+11,Gabriela Herrera,3,Jefe de tienda,1,2019-02-15
+12,Cristóbal Vera,3,Vendedor,11,2019-07-21
+13,Andrea Campos,3,Vendedor,11,2021-02-24
+14,Tomás Rivera,3,Vendedor,11,2021-03-15
+15,Benjamín Gómez,4,Jefe de tienda,1,2016-09-23
+16,Marcela Bravo,4,Vendedor,15,2017-04-08
+17,Sofía Torres,4,Vendedor,15,2018-04-21
+18,Catalina Araya,4,Vendedor,15,2017-07-24
+19,Camila Espinoza,5,Jefe de tienda,1,2018-04-06
+20,Rodrigo Núñez,5,Vendedor,19,2020-04-23
+21,Carolina Hernández,5,Vendedor,19,2019-07-07
+22,Mauricio Gómez,5,Vendedor,19,2019-11-09
+23,Benjamín Vera,6,Jefe de tienda,1,2020-07-18
+24,Ignacio Miranda,6,Vendedor,23,2021-05-10
+25,Josefa García,6,Vendedor,23,2021-07-01
+26,Carolina Vega,6,Vendedor,23,2022-01-05
+27,Héctor Araya,7,Jefe de tienda,1,2021-01-29
+28,Fernanda Ramírez,7,Vendedor,27,2023-04-11
+29,Lorena Núñez,7,Vendedor,27,2022-09-11
+30,Cristian Gómez,7,Vendedor,27,2021-04-30
+31,Antonia López,8,Jefe de tienda,1,2019-08-26
+32,Álvaro Torres,8,Vendedor,31,2021-07-26
+33,Florencia Tapia,8,Vendedor,31,2021-09-19
+34,Patricia Muñoz,8,Vendedor,31,2021-10-25
+35,Gabriela Vásquez,9,Jefe de tienda,1,2026-01-16
+36,Benjamín Castro,9,Vendedor,35,2026-02-03
+37,Josefa Fuentes,9,Vendedor,35,2026-02-03
+38,Javiera Vásquez,9,Vendedor,35,2026-02-02

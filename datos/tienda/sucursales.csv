@@ -1,0 +1,11 @@
+sucursal_id,nombre,ciudad,region,tipo,fecha_apertura
+1,Copihue Santiago Centro,Santiago,Metropolitana,Tienda,2015-03-02
+2,Copihue Maipú,Maipú,Metropolitana,Tienda,2017-08-14
+3,Copihue Puente Alto,Puente Alto,Metropolitana,Tienda,2019-04-01
+4,Copihue Viña del Mar,Viña del Mar,Valparaíso,Tienda,2016-11-07
+5,Copihue Concepción,Concepción,Biobío,Tienda,2018-05-21
+6,Copihue La Serena,La Serena,Coquimbo,Tienda,2020-09-01
+7,Copihue Temuco,Temuco,La Araucanía,Tienda,2021-03-15
+8,Copihue Antofagasta,Antofagasta,Antofagasta,Tienda,2019-10-10
+9,Copihue Puerto Montt,Puerto Montt,Los Lagos,Tienda,2026-03-02
+10,Copihue Online,Santiago,Metropolitana,Online,2020-06-01

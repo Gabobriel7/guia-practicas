@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="es" data-raiz="..">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Power BI desde Linux · Guía de prácticas</title>
+<meta name="description" content="Qué es Power BI, cómo se organiza (Desktop, servicio web y licencias) y cómo usarlo desde Linux con una cuenta universitaria: crear un modelo semántico desde Excel, editarlo y hacer el primer informe en el navegador.">
+<link rel="icon" href="../assets/icono.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/estilo.css">
+<script>try{var t=JSON.parse(localStorage.getItem("guia-practicas:tema"));if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<script src="../assets/paginas.js" defer></script>
+<script src="../assets/guia.js" defer></script>
+</head>
+<body>
+<a class="saltar" href="#contenido">Saltar al contenido</a>
+<header class="barra">
+<button class="boton-barra menu-boton" type="button" aria-controls="menu" aria-expanded="false">Menú</button>
+<a class="marca" href="../index.html">Guía de <span>prácticas</span></a>
+<button class="boton-barra tema-boton" type="button" aria-label="Cambiar entre tema claro y oscuro">Tema</button>
+</header>
+<nav id="menu" class="menu" aria-label="Contenido de la guía"></nav>
+<main id="contenido" class="pagina">
+<p class="migas">Power BI · 1 de 5</p>
+<h1>Qué es Power BI y cómo usarlo desde Linux</h1>
+<p class="bajada">Power BI aparece en el 41% de los avisos de práctica de datos. Esta página explica cómo está armado y cómo trabajar con él solo desde el navegador, que es lo que tienes en tu computador.</p>
+
+<div class="ficha">
+<div><strong>Tiempo</strong>3 horas</div>
+<div><strong>Necesitas</strong>Cuenta de la universidad y <code>datos/tienda_powerbi.xlsx</code></div>
+<div><strong>Al terminar tendrás</strong>Los datos de la tienda cargados en Power BI y un primer informe</div>
+</div>
+<nav class="indice-pagina" aria-label="En esta página"></nav>
+
+<h2 id="que-es">Qué es</h2>
+<p>Power BI es la herramienta de Microsoft para hacer <strong>dashboards</strong> e informes interactivos: el usuario hace clic en una región o un mes y todos los gráficos se filtran. En las empresas reemplaza a los reportes estáticos en Excel cuando hay muchos datos o muchas personas que los consultan.</p>
+<p>Todo trabajo en Power BI sigue cuatro pasos, y cada uno tiene su página en este módulo:</p>
+<ol class="flujo">
+<li><strong>Obtener datos</strong> de Excel, CSV, bases de datos o la web</li>
+<li><strong>Transformar</strong> con Power Query</li>
+<li><strong>Modelar</strong>: relaciones y medidas en DAX</li>
+<li><strong>Visualizar</strong> y publicar</li>
+</ol>
+<p>Lo que ya sabes se traslada casi completo: Power Query es lo que viste en <a href="../excel/3-limpiar-datos.html">Limpiar datos</a>, las relaciones son los JOIN de SQL y las medidas son agregaciones con filtros.</p>
+
+<h2 id="piezas">Las piezas de Power BI</h2>
+<div class="tabla"><table>
+<thead><tr><th>Pieza</th><th>Qué es</th><th>¿En tu Linux?</th></tr></thead>
+<tbody>
+<tr><td>Power BI Desktop</td><td>Programa para construir informes. Es donde trabaja la mayoría de la gente.</td><td>No: solo existe para Windows.</td></tr>
+<tr><td>Servicio de Power BI</td><td>La versión web (app.powerbi.com): publicar, compartir y, cada vez más, también construir.</td><td>Sí, con el navegador.</td></tr>
+<tr><td>Power BI Mobile</td><td>App para ver informes en el celular.</td><td>Sí, para mirar.</td></tr>
+</tbody></table></div>
+<h3>Licencias, en simple</h3>
+<ul>
+<li><strong>Gratuita:</strong> puedes crear modelos e informes en <strong>Mi área de trabajo</strong>, para uso personal. No puedes compartirlos con otros ni publicarlos en la web.</li>
+<li><strong>Pro o superior:</strong> permite compartir y colaborar. Es lo que tienen las empresas.</li>
+</ul>
+<p>Para aprender y armar tu portafolio, la gratuita alcanza: construyes el informe y lo muestras con capturas en GitHub.</p>
+
+<h2 id="linux">Qué se puede hacer solo con el navegador</h2>
+<p>Según la documentación oficial de Microsoft, en el servicio web puedes:</p>
+<ul>
+<li>Crear un <strong>modelo semántico</strong> (el conjunto de tablas, relaciones y medidas) a partir de un Excel o un CSV.</li>
+<li><strong>Editar el modelo</strong>: crear relaciones, medidas, columnas calculadas y tablas calculadas, y marcar la tabla de fechas.</li>
+<li>Abrir el <strong>editor de Power Query</strong> con "Transformar datos", con algunas limitaciones según el origen de los datos.</li>
+<li>Crear y editar <strong>informes</strong>.</li>
+</ul>
+<aside class="ojo"><strong>La interfaz cambia seguido</strong>Microsoft mueve botones y les cambia el nombre varias veces al año. Si un paso de esta guía no calza exactamente con lo que ves, busca la opción con un nombre parecido; entre paréntesis va el nombre en inglés, porque mucha documentación y muchos videos están en inglés.</aside>
+<h3>Si algo no funciona en el navegador</h3>
+<ol>
+<li><strong>Un computador de la universidad</strong> con Windows y Power BI Desktop.</li>
+<li><strong>Una máquina virtual con Windows</strong> en tu notebook. Microsoft ofrece una <a href="https://www.microsoft.com/es-es/evalcenter/evaluate-windows-11-enterprise">evaluación gratuita de Windows 11 por 90 días</a>. En CachyOS se instala con GNOME Boxes o virt-manager; dale al menos 6 GB de RAM y 60 GB de disco. La <a href="https://wiki.archlinux.org/title/Virt-manager">ArchWiki</a> explica cómo.</li>
+<li><strong>Looker Studio</strong> de Google, gratis y en el navegador. No es Power BI, pero los conceptos son los mismos, y aparece en el 15% de los avisos de datos.</li>
+</ol>
+
+<h2 id="cargar">Cargar los datos de la tienda</h2>
+<p><code>tienda_powerbi.xlsx</code> trae siete tablas de Excel, una por hoja: <code>Ventas</code> (las 51.223 líneas de venta de 2025 y 2026), <code>Productos</code>, <code>Sucursales</code>, <code>Clientes</code>, <code>Vendedores</code>, <code>Calendario</code> y <code>Metas</code>.</p>
+<ol class="pasos">
+<li>Sube <code>tienda_powerbi.xlsx</code> a tu OneDrive de la universidad. Microsoft recomienda importar desde OneDrive, porque así el modelo se mantiene sincronizado con el archivo.</li>
+<li>Entra a <a href="https://app.powerbi.com/">app.powerbi.com</a> y abre <strong>Mi área de trabajo</strong> (My workspace).</li>
+<li>Elige <strong>Nuevo elemento</strong> (New item), luego <strong>Modelo semántico</strong> (Semantic model) y luego <strong>Excel</strong>. Busca el archivo en OneDrive; también está la opción de examinar tu dispositivo.</li>
+<li>Marca las siete tablas y confirma. Power BI crea un modelo semántico con el nombre del archivo.</li>
+<li>Abre el modelo y elige <strong>Abrir modelo de datos</strong> (Open data model). Ahí vas a crear las relaciones y medidas de las páginas siguientes.</li>
+</ol>
+<aside class="nota"><strong>Comprueba que cargó bien</strong>En la vista del modelo, la tabla Ventas debe tener 51.223 filas. Revisa también los tipos: <code>fecha</code> debe ser fecha (no texto ni fecha con hora) y los <code>_id</code> deben ser números enteros. Un id que quedó como texto en una tabla y como número en otra no se puede relacionar.</aside>
+
+<h2 id="primer-informe">Un primer informe, para ver el problema</h2>
+<ol class="pasos">
+<li>Desde el modelo, elige <strong>Crear informe</strong> (Create report) y después <strong>Informe en blanco</strong>.</li>
+<li>A la derecha está el panel de datos con tus tablas. Arrastra <code>categoria</code> (de Productos) al lienzo y después <code>cantidad</code> (de Ventas) sobre el mismo gráfico.</li>
+<li>Cambia el tipo de visual a gráfico de barras.</li>
+</ol>
+<p>Si Power BI no creó las relaciones automáticamente, vas a ver <strong>la misma barra repetida en todas las categorías</strong>: el total de unidades de toda la tabla. Es el error más típico de un principiante. Power BI no sabe cómo se conecta un producto de <code>Productos</code> con las filas de <code>Ventas</code>, así que no puede repartir. Es igual que olvidar el <code>ON</code> en un JOIN. Lo arreglas en la página siguiente.</p>
+<p>Si las barras ya son distintas, Power BI detectó la relación por el nombre de la columna. Igual revisa en la página siguiente que todas las relaciones estén bien.</p>
+
+<h2 id="documentacion">Para profundizar</h2>
+<ul>
+<li><a href="https://learn.microsoft.com/es-es/power-bi/fundamentals/power-bi-overview">¿Qué es Power BI?</a>, en Microsoft Learn.</li>
+<li><a href="https://learn.microsoft.com/es-es/power-bi/transform-model/service-edit-data-models">Editar modelos semánticos en el servicio</a> y <a href="https://learn.microsoft.com/es-es/power-bi/connect-data/service-excel-workbook-files">obtener datos desde Excel</a>.</li>
+<li><a href="https://learn.microsoft.com/es-es/power-bi/fundamentals/service-features-license-type">Qué permite cada licencia</a>.</li>
+<li><a href="https://learn.microsoft.com/es-es/training/powerplatform/power-bi">Rutas de aprendizaje gratuitas de Power BI</a> en Microsoft Learn, en español.</li>
+</ul>
+
+<div class="fin-pagina"><button class="marcar" type="button">Marcar como terminada</button></div>
+<nav class="anterior-siguiente" aria-label="Páginas anterior y siguiente"></nav>
+</main>
+<footer class="pie">Guía de estudio para prácticas de informática · Los datos de práctica son ficticios.</footer>
+</body>
+</html>

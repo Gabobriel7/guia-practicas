@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="es" data-raiz="..">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pandas paso a paso · Guía de prácticas</title>
+<meta name="description" content="pandas para análisis de datos: leer, inspeccionar, filtrar, crear columnas, agrupar, pivotear, unir tablas con validación, nulos, leer desde PostgreSQL y exportar a Excel, con su equivalente en SQL.">
+<link rel="icon" href="../assets/icono.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/estilo.css">
+<script>try{var t=JSON.parse(localStorage.getItem("guia-practicas:tema"));if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" defer></script>
+<script src="../assets/paginas.js" defer></script>
+<script src="../assets/guia.js" defer></script>
+</head>
+<body>
+<a class="saltar" href="#contenido">Saltar al contenido</a>
+<header class="barra">
+<button class="boton-barra menu-boton" type="button" aria-controls="menu" aria-expanded="false">Menú</button>
+<a class="marca" href="../index.html">Guía de <span>prácticas</span></a>
+<button class="boton-barra tema-boton" type="button" aria-label="Cambiar entre tema claro y oscuro">Tema</button>
+</header>
+<nav id="menu" class="menu" aria-label="Contenido de la guía"></nav>
+<main id="contenido" class="pagina">
+<p class="migas">Python para datos · 2 de 5</p>
+<h1>pandas paso a paso</h1>
+<p class="bajada">pandas es la librería estándar para trabajar con tablas en Python. Si ya sabes SQL, vas a reconocer casi todo: cambia la forma de escribirlo, no la lógica.</p>
+
+<div class="ficha">
+<div><strong>Tiempo</strong>8 horas</div>
+<div><strong>Necesitas</strong>El entorno virtual con pandas, sqlalchemy y psycopg</div>
+<div><strong>Al terminar sabrás</strong>Hacer en pandas todo lo que hiciste en SQL, y llevar resultados a Excel</div>
+</div>
+<nav class="indice-pagina" aria-label="En esta página"></nav>
+
+<h2 id="conceptos">Los dos objetos de pandas</h2>
+<ul>
+<li>Un <strong>DataFrame</strong> es una tabla: filas, columnas con nombre y un tipo de dato por columna.</li>
+<li>Una <strong>Series</strong> es una sola columna. Cuando seleccionas una columna de un DataFrame, obtienes una Series.</li>
+</ul>
+<p>Las operaciones se aplican a columnas completas de una vez, sin escribir un <code>for</code>. A eso se le llama operar de forma <em>vectorizada</em>, y es mucho más rápido que recorrer filas: pandas lo resuelve por dentro con código compilado.</p>
+<aside class="nota"><strong>Sobre la versión</strong>Esta página está probada con pandas 3. Si ves código antiguo en internet con <code>inplace=True</code> o advertencias de <code>SettingWithCopyWarning</code>, es de versiones anteriores: en pandas 3 cada operación devuelve un resultado nuevo que asignas a una variable.</aside>
+
+<h2 id="leer">Leer e inspeccionar</h2>
+<pre><code class="language-python" data-ejecutar>import pandas as pd
+
+pedidos = pd.read_csv("datos/tienda/pedidos.csv", parse_dates=["fecha"])
+detalle = pd.read_csv("datos/tienda/detalle_pedido.csv")
+productos = pd.read_csv("datos/tienda/productos.csv")
+sucursales = pd.read_csv("datos/tienda/sucursales.csv")
+clientes = pd.read_csv("datos/tienda/clientes.csv")
+
+pedidos.shape</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">(21968, 8)</code></pre><!--/resultado-->
+<p><code>shape</code> es (filas, columnas). <code>parse_dates</code> le dice a pandas que convierta esa columna en fecha; si no, queda como texto y no podrías sacar el mes ni filtrar por rango. Lo primero que se hace con cualquier tabla nueva es mirarla:</p>
+<pre><code class="language-python" data-ejecutar>pedidos.head()</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">   pedido_id      fecha  cliente_id  sucursal_id  vendedor_id   canal     medio_pago     estado
+0          1 2025-01-02        2238            1          5.0  Tienda  Transferencia  Entregado
+1          2 2025-01-02        2879            1          3.0  Tienda       Efectivo  Entregado
+2          3 2025-01-02        3081            1          6.0  Tienda         Débito  Entregado
+3          4 2025-01-02        1572            1          3.0  Tienda         Débito  Entregado
+4          5 2025-01-02        1018            1          3.0  Tienda  Transferencia  Entregado</code></pre><!--/resultado-->
+<pre><code class="language-python" data-ejecutar>pedidos.info()</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">&lt;class &#x27;pandas.DataFrame&#x27;&gt;
+RangeIndex: 21968 entries, 0 to 21967
+Data columns (total 8 columns):
+ #   Column       Non-Null Count  Dtype         
+---  ------       --------------  -----         
+ 0   pedido_id    21968 non-null  int64         
+ 1   fecha        21968 non-null  datetime64[us]
+ 2   cliente_id   21968 non-null  int64         
+ 3   sucursal_id  21968 non-null  int64         
+ 4   vendedor_id  16801 non-null  float64       
+ 5   canal        21968 non-null  str           
+ 6   medio_pago   21968 non-null  str           
+ 7   estado       21968 non-null  str           
+dtypes: datetime64[us](1), float64(1), int64(3), str(3)
+memory usage: 1.3 MB</code></pre><!--/resultado-->
+<p><code>info()</code> muestra el tipo de cada columna y cuántos valores no nulos tiene. Aquí ya se ve que <code>vendedor_id</code> tiene vacíos (las ventas online) y que, por eso, quedó como <code>float64</code>: un entero con vacíos se guarda como decimal. <code>str</code> es texto. Para un resumen de las columnas numéricas:</p>
+<pre><code class="language-python" data-ejecutar>detalle[["cantidad", "precio_unitario", "descuento"]].describe().round(2)</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">       cantidad  precio_unitario  descuento
+count  51223.00          51223.0   51223.00
+mean       2.00          22173.2       0.04
+std        2.35          23148.9       0.05
+min        1.00            560.0       0.00
+25%        1.00           6990.0       0.00
+50%        1.00          12990.0       0.00
+75%        2.00          28990.0       0.05
+max       60.00         149990.0       0.30</code></pre><!--/resultado-->
+
+<h2 id="seleccionar">Seleccionar y filtrar</h2>
+<pre><code class="language-python" data-ejecutar>pedidos["canal"].value_counts()</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">canal
+Tienda    16801
+Web        3046
+App        2121
+Name: count, dtype: int64</code></pre><!--/resultado-->
+<p>Un filtro es una Series de <code>True</code> y <code>False</code> que se pone entre corchetes. Las condiciones se combinan con <code>&amp;</code> (y), <code>|</code> (o) y <code>~</code> (no), y <strong>cada una va entre paréntesis</strong>:</p>
+<pre><code class="language-python" data-ejecutar>app_evento = pedidos[(pedidos["canal"] == "App") &amp; (pedidos["fecha"] == "2026-06-01")]
+app_evento[["pedido_id", "cliente_id", "medio_pago"]].head()</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">       pedido_id  cliente_id     medio_pago
+15406      15407        1192        Crédito
+15410      15411         976        Crédito
+15411      15412        2782        Crédito
+15413      15414        3172         Débito
+15414      15415         343  Transferencia</code></pre><!--/resultado-->
+<p>Otras formas útiles de filtrar:</p>
+<pre><code class="language-python" data-ejecutar>caros_jardin = productos[productos["categoria"].isin(["Jardín", "Hogar"]) &amp; productos["precio_lista"].between(20000, 50000)]
+con_led = productos[productos["nombre"].str.contains("LED")]
+consulta = pedidos.query("canal == 'Web' and medio_pago == 'Transferencia'")
+
+print(len(caros_jardin), len(con_led), len(consulta))</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">6 7 323</code></pre><!--/resultado-->
+<p>Para elegir filas y columnas a la vez se usa <code>.loc[filas, columnas]</code>, con etiquetas o condiciones, e <code>.iloc[filas, columnas]</code>, con posiciones:</p>
+<pre><code class="language-python" data-ejecutar>productos.loc[productos["precio_lista"] &gt; 100000, ["nombre", "precio_lista"]]</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">                          nombre  precio_lista
+72   Cortacésped eléctrico 1600W        119990
+103             Aspiradora robot        149990
+110         Termo eléctrico 80 L        159990</code></pre><!--/resultado-->
+
+<h2 id="columnas">Crear columnas</h2>
+<pre><code class="language-python" data-ejecutar>detalle["monto"] = detalle["cantidad"] * detalle["precio_unitario"] * (1 - detalle["descuento"])
+detalle.head(3)</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">   pedido_id  linea  producto_id  cantidad  precio_unitario  descuento    monto
+0          1      1           16         2            23990       0.05  45581.0
+1          1      2           28         3             8990       0.05  25621.5
+2          1      3           43         3             6990       0.05  19921.5</code></pre><!--/resultado-->
+<p>Para clasificar en tramos, <code>pd.cut</code> es el equivalente de un <code>CASE</code> por rangos:</p>
+<pre><code class="language-python" data-ejecutar>productos["rango"] = pd.cut(productos["precio_lista"],
+                            bins=[0, 10000, 50000, float("inf")],
+                            labels=["Económico", "Medio", "Premium"],
+                            right=False)
+productos["rango"].value_counts()</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">rango
+Medio        50
+Económico    45
+Premium      16
+Name: count, dtype: int64</code></pre><!--/resultado-->
+<p>Y para un sí o no, <code>.where</code> o una condición directa: <code>detalle["con_descuento"] = detalle["descuento"] &gt; 0</code>.</p>
+
+<h2 id="unir">Unir tablas: merge</h2>
+<p><code>merge</code> es el <code>JOIN</code> de pandas. El argumento <code>validate</code> es tu seguro contra el error de las filas que se multiplican: si la relación no es la que dices, pandas se detiene con un error en vez de devolverte números inflados.</p>
+<pre><code class="language-python" data-ejecutar>ventas = (
+    detalle
+    .merge(pedidos, on="pedido_id", how="left", validate="many_to_one")
+    .merge(productos[["producto_id", "nombre", "categoria", "costo_unitario"]],
+           on="producto_id", how="left", validate="many_to_one")
+    .merge(sucursales[["sucursal_id", "region"]], on="sucursal_id", how="left", validate="many_to_one")
+)
+ventas["costo"] = ventas["cantidad"] * ventas["costo_unitario"]
+
+print(ventas.shape)
+ventas[["pedido_id", "fecha", "canal", "categoria", "monto"]].head()</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">(51223, 19)
+   pedido_id      fecha   canal     categoria    monto
+0          1 2025-01-02  Tienda  Herramientas  45581.0
+1          1 2025-01-02  Tienda      Pinturas  25621.5
+2          1 2025-01-02  Tienda    Gasfitería  19921.5
+3          2 2025-01-02  Tienda      Pinturas   8990.0
+4          3 2025-01-02  Tienda      Pinturas   3980.0</code></pre><!--/resultado-->
+<p>Las mismas 51.223 filas que <code>detalle_pedido</code>: ningún JOIN duplicó nada. Si te equivocas en la relación, <code>validate</code> lo detecta. Aquí se dice que cada pedido aparece una vez en detalle, lo que es falso:</p>
+<pre><code class="language-python" data-ejecutar="error">detalle.merge(pedidos, on="pedido_id", validate="one_to_one")</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">MergeError: Merge keys are not unique in left dataset; not a one-to-one merge
+Duplicates in left:
+  pedido_id
+         1
+         1
+         3
+         3
+         4 ...</code></pre><!--/resultado-->
+<p>Los tipos de unión se eligen con <code>how</code>: <code>"inner"</code>, <code>"left"</code>, <code>"right"</code> y <code>"outer"</code> (el FULL JOIN), igual que en SQL. Para pegar tablas una debajo de la otra (el <code>UNION ALL</code> de SQL) se usa <code>pd.concat([tabla1, tabla2])</code>.</p>
+
+<h2 id="agrupar">Agrupar y resumir</h2>
+<p>El patrón es siempre el mismo: filtrar, agrupar, agregar y ordenar.</p>
+<pre><code class="language-python" data-ejecutar>entregadas = ventas[ventas["estado"] == "Entregado"]
+v26 = entregadas[entregadas["fecha"].dt.year == 2026]
+
+v26.groupby("categoria")["monto"].sum().sort_values(ascending=False).round()</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">categoria
+Herramientas    167538390.0
+Electrohogar    147613178.0
+Electricidad    136703515.0
+Pinturas         77007080.0
+Jardín           67490978.0
+Gasfitería       62939940.0
+Hogar            55680526.0
+Name: monto, dtype: float64</code></pre><!--/resultado-->
+<p>Son los números de SQL, aunque en algunas categorías verás un peso de diferencia. No es un error: <code>round()</code> de pandas redondea los ,5 al número par más cercano (Herramientas suma 167.538.390,5 y queda en ...390), mientras que PostgreSQL redondea hacia arriba (...391). Las sumas sin redondear son idénticas. Cuando compares resultados entre herramientas, compara antes de redondear. Para varias métricas a la vez, la <strong>agregación con nombre</strong>: cada columna nueva dice de qué columna sale y con qué función.</p>
+<pre><code class="language-python" data-ejecutar>por_canal = v26.groupby("canal").agg(
+    pedidos=("pedido_id", "nunique"),
+    venta=("monto", "sum"),
+    unidades=("cantidad", "sum"),
+)
+por_canal["ticket"] = por_canal["venta"] / por_canal["pedidos"]
+por_canal.sort_values("venta", ascending=False).round()</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">        pedidos        venta  unidades   ticket
+canal                                          
+Tienda     7702  538010404.0     35137  69853.0
+App        1238   89533076.0      5732  72321.0
+Web        1293   87430128.0      6144  67618.0</code></pre><!--/resultado-->
+<p>Para agrupar por mes, <code>.dt.to_period("M")</code> convierte cada fecha en su mes:</p>
+<pre><code class="language-python" data-ejecutar>mensual = v26.groupby(v26["fecha"].dt.to_period("M"))["monto"].sum()
+mensual.round()</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">fecha
+2026-01    54865272.0
+2026-02    46694224.0
+2026-03    53755874.0
+2026-04    59051202.0
+2026-05    68675546.0
+2026-06    76826519.0
+2026-07    66816474.0
+2026-08    69339990.0
+2026-09    66993987.0
+2026-10    74590682.0
+2026-11    77363838.0
+Freq: M, Name: monto, dtype: float64</code></pre><!--/resultado-->
+<h3>Tablas dinámicas</h3>
+<p><code>pivot_table</code> es la tabla dinámica de Excel en una línea: <code>index</code> son las filas, <code>columns</code> las columnas, <code>values</code> lo que se calcula y <code>aggfunc</code> cómo.</p>
+<pre><code class="language-python" data-ejecutar>matriz = v26.pivot_table(index="region", columns="canal", values="monto", aggfunc="sum", fill_value=0)
+(matriz / 1_000_000).round(1)</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">canal           App  Tienda   Web
+region                           
+Antofagasta     0.0    47.1   0.0
+Biobío          0.0    60.8   0.0
+Coquimbo        0.0    45.8   0.0
+La Araucanía    0.0    50.7   0.0
+Los Lagos       0.0    28.9   0.0
+Metropolitana  89.5   230.7  87.4
+Valparaíso      0.0    73.9   0.0</code></pre><!--/resultado-->
+<p>Dividir por un millón y redondear hace la tabla legible. La venta online queda toda en Metropolitana porque esa es la región de la sucursal online, como viste en SQL.</p>
+
+<h2 id="nulos">Valores vacíos</h2>
+<pre><code class="language-python" data-ejecutar>clientes.isna().sum()</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">cliente_id         0
+nombre             0
+segmento           0
+comuna            77
+region            77
+fecha_registro     0
+dtype: int64</code></pre><!--/resultado-->
+<p><code>isna().sum()</code> cuenta los vacíos de cada columna: es lo primero que se revisa en datos nuevos. Después decides: <code>fillna("Sin información")</code> para rellenar, <code>dropna(subset=["comuna"])</code> para quitar esas filas, o dejarlos y que las agregaciones los ignoren. No hay una respuesta universal: depende de para qué usarás el dato, y la decisión se anota.</p>
+
+<h2 id="sql">Leer directo desde PostgreSQL</h2>
+<p>En una empresa los datos no vienen en CSV: están en una base. pandas lee el resultado de una consulta con <code>read_sql</code> y una conexión de SQLAlchemy. La mejor práctica es dejar que la base haga el trabajo pesado (filtrar y agrupar) y traer solo el resultado:</p>
+<pre><code class="language-python" data-ejecutar>from sqlalchemy import create_engine
+
+motor = create_engine("postgresql+psycopg://postgres:practica@localhost:5432/tienda")
+consulta = """
+    SELECT date_trunc('month', fecha)::date AS mes,
+           round(sum(monto)) AS venta
+    FROM ventas_detalle
+    WHERE estado = 'Entregado' AND fecha &gt;= '2026-10-01'
+    GROUP BY mes
+    ORDER BY mes
+"""
+pd.read_sql(consulta, motor)</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">          mes       venta
+0  2026-10-01  74590682.0
+1  2026-11-01  77363838.0</code></pre><!--/resultado-->
+<aside class="ojo"><strong>La contraseña en el código</strong>Aquí está escrita para que el ejemplo sea corto, y es una base local de práctica. En un proyecto real va en un archivo <code>.env</code> que no se sube a GitHub, como se explica en <a href="../inicio/git-y-github.html#secretos">Git y GitHub</a>.</aside>
+
+<h2 id="exportar">Guardar resultados</h2>
+<pre><code class="language-python" data-ejecutar>from pathlib import Path
+
+Path("salidas").mkdir(exist_ok=True)
+v26.to_csv("salidas/ventas_2026.csv", index=False)
+
+with pd.ExcelWriter("salidas/resumen_2026.xlsx") as libro:
+    por_canal.round().to_excel(libro, sheet_name="Por canal")
+    matriz.round().to_excel(libro, sheet_name="Región y canal")
+
+print("Archivos guardados en salidas/")</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">Archivos guardados en salidas/</code></pre><!--/resultado-->
+<p><code>index=False</code> evita que se guarde la columna del índice, que en un CSV casi nunca sirve. El Excel queda con una hoja por tabla, listo para mandar. En el Proyecto 4 le das formato y gráficos.</p>
+
+<h2 id="equivalencias">De SQL a pandas</h2>
+<div class="tabla"><table>
+<thead><tr><th>SQL</th><th>pandas</th></tr></thead>
+<tbody>
+<tr><td><code>SELECT a, b FROM t</code></td><td><code>t[["a", "b"]]</code></td></tr>
+<tr><td><code>WHERE a &gt; 5 AND b = 'x'</code></td><td><code>t[(t["a"] &gt; 5) &amp; (t["b"] == "x")]</code></td></tr>
+<tr><td><code>WHERE a IN (1, 2)</code></td><td><code>t[t["a"].isin([1, 2])]</code></td></tr>
+<tr><td><code>WHERE a IS NULL</code></td><td><code>t[t["a"].isna()]</code></td></tr>
+<tr><td><code>ORDER BY a DESC LIMIT 5</code></td><td><code>t.sort_values("a", ascending=False).head(5)</code></td></tr>
+<tr><td><code>SELECT DISTINCT a</code></td><td><code>t["a"].unique()</code></td></tr>
+<tr><td><code>GROUP BY a</code> con <code>sum(b)</code></td><td><code>t.groupby("a")["b"].sum()</code></td></tr>
+<tr><td><code>count(DISTINCT b)</code></td><td><code>("b", "nunique")</code> en <code>.agg</code></td></tr>
+<tr><td><code>HAVING sum(b) &gt; 10</code></td><td>Filtrar el resultado del groupby</td></tr>
+<tr><td><code>LEFT JOIN u ON t.k = u.k</code></td><td><code>t.merge(u, on="k", how="left")</code></td></tr>
+<tr><td><code>UNION ALL</code></td><td><code>pd.concat([t, u])</code></td></tr>
+<tr><td><code>CASE WHEN ...</code></td><td><code>pd.cut</code>, <code>.where</code> o <code>.map</code> con un diccionario</td></tr>
+<tr><td><code>row_number() OVER (PARTITION BY a ORDER BY b)</code></td><td><code>t.groupby("a")["b"].rank(method="first")</code></td></tr>
+<tr><td><code>lag(b) OVER (ORDER BY a)</code></td><td><code>t.sort_values("a")["b"].shift(1)</code></td></tr>
+</tbody></table></div>
+
+<h2 id="ejercicios">Ejercicios</h2>
+<p>Usa el DataFrame <code>ventas</code> que armaste. Los resultados deben coincidir con los que obtuviste en SQL.</p>
+
+<div class="ejercicio">
+<p><span class="num-ej">1.</span> ¿Qué porcentaje de los pedidos (tabla <code>pedidos</code>) tiene cada estado?</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-python" data-ejecutar>(pedidos["estado"].value_counts(normalize=True) * 100).round(1)</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">estado
+Entregado    92.8
+Cancelado     3.8
+Devuelto      3.4
+Name: proportion, dtype: float64</code></pre><!--/resultado-->
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">2.</span> ¿Cuáles son los 5 productos con más unidades vendidas (entregadas) en 2026?</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-python" data-ejecutar>v26.groupby("nombre")["cantidad"].sum().nlargest(5)</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">nombre
+Enchufe con USB              2553
+Codo PVC 110 mm              2250
+Martillo carpintero 16 oz    1755
+Enchufe doble                1450
+Set brochas 3 piezas         1415
+Name: cantidad, dtype: int64</code></pre><!--/resultado-->
+<p><code>nlargest(5)</code> es un atajo de <code>sort_values(ascending=False).head(5)</code>. El Enchufe con USB lidera, igual que en SQL.</p>
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">3.</span> Calcula la variación porcentual de la venta de cada mes de 2026 respecto del mes anterior.</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-python" data-ejecutar>(mensual.pct_change() * 100).round(1)</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">fecha
+2026-01     NaN
+2026-02   -14.9
+2026-03    15.1
+2026-04     9.9
+2026-05    16.3
+2026-06    11.9
+2026-07   -13.0
+2026-08     3.8
+2026-09    -3.4
+2026-10    11.3
+2026-11     3.7
+Freq: M, Name: monto, dtype: float64</code></pre><!--/resultado-->
+<p><code>pct_change()</code> hace lo mismo que <code>lag</code> en SQL: compara cada fila con la anterior. El primer mes queda vacío porque no tiene con qué compararse.</p>
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">4.</span> Compara empresas y personas en 2026: clientes, venta, ticket promedio y pedidos por cliente.</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-python" data-ejecutar>con_segmento = v26.merge(clientes[["cliente_id", "segmento"]], on="cliente_id", validate="many_to_one")
+segmentos = con_segmento.groupby("segmento").agg(
+    clientes=("cliente_id", "nunique"),
+    pedidos=("pedido_id", "nunique"),
+    venta=("monto", "sum"),
+)
+segmentos["ticket"] = segmentos["venta"] / segmentos["pedidos"]
+segmentos["pedidos_por_cliente"] = segmentos["pedidos"] / segmentos["clientes"]
+segmentos.round(1)</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">          clientes  pedidos        venta    ticket  pedidos_por_cliente
+segmento                                                               
+Empresa        260     2473  322705144.0  130491.4                  9.5
+Persona       2071     7760  392268463.5   50550.1                  3.7</code></pre><!--/resultado-->
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">5.</span> Arma una tabla con la venta de enero a noviembre de 2025 y de 2026 por categoría, y una columna con el crecimiento porcentual.</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-python" data-ejecutar>ene_nov = entregadas[entregadas["fecha"].dt.month &lt;= 11]
+comparacion = ene_nov.pivot_table(index="categoria", columns=ene_nov["fecha"].dt.year,
+                                  values="monto", aggfunc="sum")
+comparacion["crecimiento_pct"] = (comparacion[2026] / comparacion[2025] - 1) * 100
+comparacion.sort_values("crecimiento_pct", ascending=False).round(1)</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">fecha                2025         2026  crecimiento_pct
+categoria                                              
+Pinturas       61208310.5   77007079.5             25.8
+Hogar          44814568.0   55680526.0             24.2
+Gasfitería     53575125.0   62939940.0             17.5
+Electricidad  117292098.5  136703515.0             16.5
+Jardín         58057286.0   67490978.5             16.2
+Herramientas  151334180.5  167538390.5             10.7
+Electrohogar  138796943.5  147613178.0              6.4</code></pre><!--/resultado-->
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">6.</span> ¿Cuántos clientes no han comprado nunca? Hazlo con <code>merge</code>.</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-python" data-ejecutar>marcados = clientes.merge(pedidos[["cliente_id"]].drop_duplicates(), on="cliente_id",
+                          how="left", indicator=True)
+int((marcados["_merge"] == "left_only").sum())</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">570</code></pre><!--/resultado-->
+<p><code>indicator=True</code> agrega una columna que dice si cada fila calzó en ambas tablas o solo en la izquierda: es el anti-join de SQL. Da 570, como en SQL.</p>
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">7.</span> Para cada categoría, ¿cuál fue su producto más vendido en 2026 (por venta)?</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-python" data-ejecutar>por_producto = v26.groupby(["categoria", "nombre"], as_index=False)["monto"].sum()
+mejor = por_producto.sort_values("monto", ascending=False).drop_duplicates("categoria")
+mejor.sort_values("categoria").round()</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">        categoria                        nombre       monto
+6    Electricidad               Diferencial 25A  30531532.0
+19   Electrohogar             Estufa a parafina  19662815.0
+36     Gasfitería              Monomando cocina  17823543.0
+63   Herramientas         Sierra circular 1400W  44800599.0
+73          Hogar         Espejo de pared 50x70  10749916.0
+80         Jardín  Desmalezadora eléctrica 500W  29786542.0
+100      Pinturas         Pintura fachada 1 gal  10963114.0</code></pre><!--/resultado-->
+<p>Ordenar de mayor a menor y quedarse con la primera fila de cada categoría es el "top 1 por grupo" en pandas. Para un top 3, usa <code>.groupby("categoria").head(3)</code> después de ordenar.</p>
+</details></div>
+
+<h2 id="documentacion">Para profundizar</h2>
+<ul>
+<li><a href="https://pandas.pydata.org/docs/user_guide/10min.html">10 minutos con pandas</a> y la <a href="https://pandas.pydata.org/docs/user_guide/index.html">guía de usuario</a>, en la documentación oficial.</li>
+<li><a href="https://pandas.pydata.org/docs/getting_started/comparison/comparison_with_sql.html">Comparación con SQL</a> y <a href="https://pandas.pydata.org/docs/getting_started/comparison/comparison_with_spreadsheets.html">con planillas</a>, también oficiales.</li>
+<li><a href="https://www.kaggle.com/learn/pandas">Curso de pandas de Kaggle Learn</a>, gratis y con ejercicios en el navegador (en inglés).</li>
+</ul>
+
+<div class="fin-pagina"><button class="marcar" type="button">Marcar como terminada</button></div>
+<nav class="anterior-siguiente" aria-label="Páginas anterior y siguiente"></nav>
+</main>
+<footer class="pie">Guía de estudio para prácticas de informática · Los datos de práctica son ficticios.</footer>
+</body>
+</html>

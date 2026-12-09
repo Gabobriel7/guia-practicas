@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="es" data-raiz="..">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tablas dinámicas y gráficos · Guía de prácticas</title>
+<meta name="description" content="Tablas dinámicas en Excel para la web: filas, columnas, valores, filtros, porcentajes del total, top 10, segmentaciones, resúmenes con fórmulas, gráficos bien elegidos y un mini dashboard.">
+<link rel="icon" href="../assets/icono.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/estilo.css">
+<script>try{var t=JSON.parse(localStorage.getItem("guia-practicas:tema"));if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<script src="../assets/paginas.js" defer></script>
+<script src="../assets/guia.js" defer></script>
+</head>
+<body>
+<a class="saltar" href="#contenido">Saltar al contenido</a>
+<header class="barra">
+<button class="boton-barra menu-boton" type="button" aria-controls="menu" aria-expanded="false">Menú</button>
+<a class="marca" href="../index.html">Guía de <span>prácticas</span></a>
+<button class="boton-barra tema-boton" type="button" aria-label="Cambiar entre tema claro y oscuro">Tema</button>
+</header>
+<nav id="menu" class="menu" aria-label="Contenido de la guía"></nav>
+<main id="contenido" class="pagina">
+<p class="migas">Excel · 2 de 4</p>
+<h1>Tablas dinámicas y gráficos</h1>
+<p class="bajada">La herramienta de Excel que más aparece cuando un aviso explica qué es "Excel avanzado". Una tabla dinámica es un GROUP BY que armas arrastrando campos.</p>
+
+<div class="ficha">
+<div><strong>Tiempo</strong>5 horas</div>
+<div><strong>Necesitas</strong>Las columnas <code>monto</code>, <code>categoria</code> y <code>region</code> de la página anterior</div>
+<div><strong>Al terminar sabrás</strong>Resumir miles de filas en segundos y mostrarlas en un gráfico claro</div>
+</div>
+<nav class="indice-pagina" aria-label="En esta página"></nav>
+
+<h2 id="preparar">Prepara los datos</h2>
+<p>Una tabla dinámica funciona bien cuando los datos están en una tabla, con una fila por registro, encabezados simples y sin filas de totales en medio. Tu tabla <code>Ventas</code> ya cumple eso. Agrégale una columna más, <code>mes</code>, con el primer día del mes de cada venta:</p>
+<pre data-lenguaje="Excel"><code class="nohighlight">=FIN.MES([@fecha];-1)+1</code></pre>
+<p>Dale formato de fecha "mes-año". Con esta columna agrupas por mes sin depender de la agrupación automática de fechas, que cambia según la versión de Excel.</p>
+
+<h2 id="primera">Tu primera tabla dinámica</h2>
+<ol class="pasos">
+<li>Haz clic en cualquier celda de la tabla <code>Ventas</code> y elige <strong>Insertar</strong>, <strong>Tabla dinámica</strong>, en una hoja nueva.</li>
+<li>A la derecha aparece la lista de campos y cuatro zonas: <strong>Filas</strong>, <strong>Columnas</strong>, <strong>Valores</strong> y <strong>Filtros</strong>.</li>
+<li>Arrastra <code>mes</code> a Filas, <code>canal</code> a Columnas, <code>monto</code> a Valores y <code>estado</code> a Filtros.</li>
+<li>En el filtro de arriba, elige solo <strong>Entregado</strong>.</li>
+</ol>
+<p>Ya tienes la venta de cada mes por canal, con totales. La venta web de noviembre debe dar <span data-valor="ex_nov_web">$10.182.264</span> y el total general <span data-valor="venta_2026">$714.973.608</span>. En SQL esto sería <code>GROUP BY mes, canal</code> con un <code>WHERE estado = 'Entregado'</code>.</p>
+<aside class="clave"><strong>Cómo pensar una tabla dinámica</strong>Filas y Columnas son el <em>por qué</em> agrupas ("por mes", "por canal"). Valores es <em>qué</em> calculas ("suma de monto"). Filtros es <em>qué datos</em> entran. Antes de arrastrar, di la pregunta en voz alta: "venta por mes y canal, solo entregados".</aside>
+
+<h2 id="valores">Configurar los valores</h2>
+<p>Haz clic en el campo dentro de Valores y entra a su configuración:</p>
+<ul>
+<li><strong>Resumir valores por:</strong> suma, recuento, promedio, máximo, mínimo. El recuento cuenta filas; por ejemplo, <code>estado</code> en Filas y recuento de <code>pedido_id</code> en Valores te dice cuántas líneas hay de cada estado.</li>
+<li><strong>Mostrar valores como:</strong> % del total general, % del total de la columna, diferencia con el elemento anterior. Así sacas participaciones sin escribir fórmulas.</li>
+<li><strong>Formato de número:</strong> ponle separador de miles y cero decimales. Una tabla con decimales en pesos se ve descuidada.</li>
+</ul>
+<p>Puedes poner el mismo campo dos veces en Valores, uno como suma y otro como porcentaje, para ver ambos lado a lado.</p>
+
+<h2 id="ordenar">Ordenar, filtrar y top 10</h2>
+<p>En el desplegable de un campo de Filas hay <strong>Ordenar</strong> (por ejemplo, de mayor a menor según la suma de monto) y <strong>Filtros de valor</strong>, donde está <strong>Diez mejores</strong>. Para un top 10 de productos necesitas su nombre en la tabla Ventas: agrégalo con BUSCARX, igual que la categoría, y ponlo en Filas.</p>
+
+<h2 id="segmentacion">Segmentaciones: filtros con botones</h2>
+<p>Una <strong>segmentación de datos</strong> es un panel de botones que filtra la tabla dinámica con un clic, ideal para quien va a usar tu reporte sin saber Excel. Con una celda de la tabla dinámica seleccionada: <strong>Insertar</strong>, <strong>Segmentación de datos</strong>, y elige por ejemplo <code>region</code> y <code>categoria</code>. Una misma segmentación puede controlar varias tablas dinámicas a la vez (en su configuración: <strong>Conexiones de informe</strong>). Si tu versión web no muestra la opción, usa el campo en la zona de Filtros: hace lo mismo, con menos estilo.</p>
+
+<h2 id="actualizar">Cuando los datos cambian</h2>
+<p>La tabla dinámica no se recalcula sola. Si agregas o corriges datos en la tabla <code>Ventas</code>, ve a <strong>Datos</strong>, <strong>Actualizar todo</strong>. Como el origen es una Tabla de Excel, las filas nuevas entran solas; con un rango fijo como <code>A1:J5000</code> quedarían fuera. Esa es otra razón para trabajar siempre con Tablas.</p>
+
+<h2 id="formulas">La alternativa: resumen con fórmulas</h2>
+<p>A veces conviene un resumen hecho con fórmulas: se actualiza solo, tiene el formato exacto que quieres y no se desarma. En una hoja nueva:</p>
+<pre data-lenguaje="Excel"><code class="nohighlight">A2:  =ORDENAR(UNICOS(Ventas[categoria]))
+B1:  Venta
+B2:  =SUMAR.SI.CONJUNTO(Ventas[monto];Ventas[categoria];A2#;Ventas[estado];"Entregado")
+C1:  Participación
+C2:  =B2#/SUMA(B2#)</code></pre>
+<p><code>A2#</code> se refiere a todo lo que derramó la fórmula de A2: la lista completa de categorías. Por eso B2 calcula las siete sumas de una vez. Herramientas debe pesar <span data-valor="ex_pct_herramientas">23,4%</span> de la venta.</p>
+
+<h2 id="graficos">Gráficos que se entienden</h2>
+<p>Selecciona la tabla dinámica (o tu resumen) y elige <strong>Insertar</strong>, <strong>Gráfico</strong>. Lo difícil no es crear el gráfico, sino elegir el correcto:</p>
+<div class="tabla"><table>
+<thead><tr><th>Quieres mostrar</th><th>Usa</th><th>Evita</th></tr></thead>
+<tbody>
+<tr><td>Cómo cambia algo en el tiempo</td><td>Líneas</td><td>Barras con 24 meses apretados</td></tr>
+<tr><td>Comparar categorías</td><td>Barras horizontales ordenadas</td><td>Torta con más de 4 partes</td></tr>
+<tr><td>Parte de un total</td><td>Barra apilada al 100% o una torta con 2 o 3 partes</td><td>Gráficos 3D</td></tr>
+<tr><td>Real contra meta</td><td>Columnas para lo real y una línea para la meta (gráfico combinado)</td><td>Dos gráficos separados</td></tr>
+</tbody></table></div>
+<ul>
+<li>Las barras empiezan en cero. Si el eje parte en 40 millones, una diferencia de 5% parece del doble.</li>
+<li>El título dice la conclusión: "La venta online crece todos los meses" sirve más que "Venta por canal".</li>
+<li>Un color para lo importante y gris para el resto. Sin sombras ni efectos.</li>
+<li>Quita lo que no aporta: líneas de cuadrícula fuertes, leyendas obvias, decimales.</li>
+</ul>
+
+<h2 id="dashboard">Un mini dashboard en una hoja</h2>
+<p>Un dashboard de Excel es una hoja pensada para mirar, no para trabajar. Una estructura que funciona:</p>
+<ol>
+<li>Arriba, 3 o 4 <strong>indicadores clave</strong> en celdas grandes: venta del mes, cumplimiento de meta, ticket promedio, porcentaje online. Cada uno con una fórmula de las que ya conoces.</li>
+<li>Al medio, un gráfico de <strong>tendencia</strong>: venta mensual.</li>
+<li>Abajo, un <strong>ranking</strong>: sucursales o categorías ordenadas.</li>
+<li>A un costado, las <strong>segmentaciones</strong>.</li>
+</ol>
+<p>Oculta las líneas de cuadrícula (Vista), deja las hojas de datos al final y esta hoja primero. Lo armas completo en el <a href="../proyectos/2-excel-reporte.html">Proyecto 2</a>.</p>
+
+<h2 id="ejercicios">Ejercicios</h2>
+<div class="ejercicio">
+<p><span class="num-ej">1.</span> Tabla dinámica con el porcentaje de la venta entregada de 2026 que aporta cada categoría.</p>
+<details class="solucion"><summary>Ver solución</summary><p><code>categoria</code> en Filas, <code>monto</code> en Valores mostrado como "% del total general", y <code>estado</code> en Filtros con solo Entregado. Herramientas: <span data-valor="ex_pct_herramientas">23,4%</span>.</p></details>
+</div>
+<div class="ejercicio">
+<p><span class="num-ej">2.</span> ¿Cuál es el producto con más venta entregada en 2026?</p>
+<details class="solucion"><summary>Ver solución</summary><p>Agrega <code>nombre</code> a la tabla Ventas con BUSCARX, ponlo en Filas, ordena de mayor a menor por la suma de monto y aplica el filtro Diez mejores. El primero es <span data-valor="ex_top1_producto">Sierra circular 1400W, con $44.800.599</span>.</p></details>
+</div>
+<div class="ejercicio">
+<p><span class="num-ej">3.</span> ¿Cuántas líneas de 2026 están en estado Devuelto y qué porcentaje del total de líneas son?</p>
+<details class="solucion"><summary>Ver solución</summary><p><code>estado</code> en Filas y recuento de <code>pedido_id</code> en Valores, dos veces: una como recuento y otra como "% del total general". Devuelto: <span data-valor="ex_lineas_devueltas">1.012</span> líneas, <span data-valor="ex_pct_devueltas">3,9%</span>. Esta vez no se filtra por estado, porque justamente quieres compararlos.</p></details>
+</div>
+<div class="ejercicio">
+<p><span class="num-ej">4.</span> Arma una matriz con regiones en filas y categorías en columnas (venta entregada) y aplícale formato condicional con escala de colores. ¿Qué combinación vende más?</p>
+<details class="solucion"><summary>Ver solución</summary><p>Selecciona los valores de la tabla dinámica, <strong>Inicio</strong>, <strong>Formato condicional</strong>, <strong>Escalas de color</strong>. La celda más intensa es <span data-valor="ex_max_region_cat">Metropolitana en Herramientas, con $95.237.187</span>. Esto se llama mapa de calor y es una forma rápida de encontrar lo que destaca.</p></details>
+</div>
+<div class="ejercicio">
+<p><span class="num-ej">5.</span> Haz un gráfico combinado con la venta total de cada mes de 2026 (columnas) y la suma de las metas de ese mes (línea). ¿En cuántos meses, de enero a noviembre, la venta total quedó bajo la meta total?</p>
+<details class="solucion"><summary>Ver solución</summary><p>Lo más simple es un resumen con fórmulas: en la columna A el primer día de cada mes, en la B <code>SUMAR.SI.CONJUNTO</code> de la venta entregada entre <code>A2</code> y <code>FIN.MES(A2;0)</code>, y en la C <code>=SUMAR.SI(Metas[mes];A2;Metas[meta_venta])</code>. Selecciona las tres columnas, inserta un gráfico combinado y define la meta como línea. Resultado: <span data-valor="ex_meses_bajo_meta">10</span> de 11 meses bajo la meta total. Ese es el título del gráfico.</p></details>
+</div>
+
+<h2 id="documentacion">Para profundizar</h2>
+<ul>
+<li><a href="https://support.microsoft.com/es-es/office/crear-una-tabla-din%C3%A1mica-para-analizar-datos-de-una-hoja-de-c%C3%A1lculo-a9a84538-bfe9-40a9-a8e9-f99134456576">Crear una tabla dinámica</a>, en el soporte de Microsoft.</li>
+<li><a href="https://support.microsoft.com/es-es/office/usar-segmentaciones-de-datos-para-filtrar-datos-249f966b-a9d5-4b0f-b31a-12651785d29d">Usar segmentaciones de datos</a>.</li>
+<li><a href="https://support.microsoft.com/es-es/office/crear-un-gr%C3%A1fico-de-principio-a-fin-0baf399e-dd61-4e18-8a73-b3fd5d5680c2">Crear un gráfico de principio a fin</a>.</li>
+</ul>
+
+<div class="fin-pagina"><button class="marcar" type="button">Marcar como terminada</button></div>
+<nav class="anterior-siguiente" aria-label="Páginas anterior y siguiente"></nav>
+</main>
+<footer class="pie">Guía de estudio para prácticas de informática · Los datos de práctica son ficticios.</footer>
+</body>
+</html>

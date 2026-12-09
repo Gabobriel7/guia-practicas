@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="es" data-raiz="..">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>APIs y JSON · Guía de prácticas</title>
+<meta name="description" content="Qué es una API, cómo funciona HTTP, códigos de estado, JSON, y cómo consumir APIs públicas chilenas (mindicador.cl y datos.gob.cl) con curl y con Python.">
+<link rel="icon" href="../assets/icono.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/estilo.css">
+<script>try{var t=JSON.parse(localStorage.getItem("guia-practicas:tema"));if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" defer></script>
+<script src="../assets/paginas.js" defer></script>
+<script src="../assets/guia.js" defer></script>
+</head>
+<body>
+<a class="saltar" href="#contenido">Saltar al contenido</a>
+<header class="barra">
+<button class="boton-barra menu-boton" type="button" aria-controls="menu" aria-expanded="false">Menú</button>
+<a class="marca" href="../index.html">Guía de <span>prácticas</span></a>
+<button class="boton-barra tema-boton" type="button" aria-label="Cambiar entre tema claro y oscuro">Tema</button>
+</header>
+<nav id="menu" class="menu" aria-label="Contenido de la guía"></nav>
+<main id="contenido" class="pagina">
+<p class="migas">Complementos · 3 de 6</p>
+<h1>APIs y JSON</h1>
+<p class="bajada">Las APIs aparecen en el 37% de los avisos de desarrollo y en muchos de automatización. Son la forma en que los sistemas se piden datos entre sí, y también una fuente de datos reales para tus proyectos.</p>
+
+<div class="ficha">
+<div><strong>Tiempo</strong>3 horas</div>
+<div><strong>Necesitas</strong>Python con <code>requests</code> (<code>pip install requests</code>)</div>
+<div><strong>Al terminar sabrás</strong>Consultar cualquier API documentada y convertir la respuesta en una tabla</div>
+</div>
+<nav class="indice-pagina" aria-label="En esta página"></nav>
+
+<h2 id="que-es">Qué es una API</h2>
+<p>Una API (interfaz de programación de aplicaciones) es una puerta que un sistema deja abierta para que otros programas le pidan cosas, con reglas claras de qué se puede pedir y cómo responde. Cuando una app del banco muestra tu saldo, le está preguntando a una API del banco.</p>
+<p>La mayoría de las APIs web siguen el estilo <strong>REST</strong>: cada recurso tiene una dirección (URL) y se usan los métodos de HTTP para decir qué hacer con él.</p>
+
+<h2 id="http">HTTP en cinco minutos</h2>
+<p>Una conversación HTTP tiene una <strong>petición</strong> y una <strong>respuesta</strong>.</p>
+<div class="dos-columnas">
+<div class="ejercicio"><p><strong>Petición</strong></p><ul><li><strong>Método</strong>: GET (leer), POST (crear), PUT o PATCH (modificar), DELETE (borrar).</li><li><strong>URL</strong>: <code>https://mindicador.cl/api/dolar/2025</code></li><li><strong>Encabezados</strong>: datos extra, como una clave de acceso.</li><li><strong>Cuerpo</strong>: los datos que envías, en POST o PUT.</li></ul></div>
+<div class="ejercicio"><p><strong>Respuesta</strong></p><ul><li><strong>Código de estado</strong>: un número que dice cómo salió.</li><li><strong>Encabezados</strong>: por ejemplo, el tipo de contenido.</li><li><strong>Cuerpo</strong>: los datos, casi siempre en JSON.</li></ul></div>
+</div>
+<div class="tabla"><table>
+<thead><tr><th>Código</th><th>Significa</th></tr></thead>
+<tbody>
+<tr><td>200</td><td>Bien.</td></tr>
+<tr><td>201</td><td>Creado (después de un POST).</td></tr>
+<tr><td>400</td><td>La petición está mal hecha: un parámetro inválido.</td></tr>
+<tr><td>401 / 403</td><td>Falta autenticarse / no tienes permiso.</td></tr>
+<tr><td>404</td><td>No existe.</td></tr>
+<tr><td>422</td><td>Los datos no pasan la validación (típico de FastAPI).</td></tr>
+<tr><td>429</td><td>Demasiadas peticiones: espera antes de volver a intentar.</td></tr>
+<tr><td>500</td><td>Error del servidor, no tuyo... normalmente.</td></tr>
+</tbody></table></div>
+<p>Regla rápida: los 200 son éxito, los 400 son errores del que pide y los 500 son errores del que responde.</p>
+
+<h2 id="json">JSON</h2>
+<p>JSON es texto con una estructura que se traduce directo a Python: los objetos <code>{}</code> son diccionarios, las listas <code>[]</code> son listas, y además hay texto, números, <code>true</code>, <code>false</code> y <code>null</code> (que en Python es <code>None</code>).</p>
+<pre><code class="language-json">{
+  "codigo": "dolar",
+  "unidad_medida": "Pesos",
+  "serie": [
+    {"fecha": "2025-12-30T03:00:00.000Z", "valor": 911.18},
+    {"fecha": "2025-12-29T03:00:00.000Z", "valor": 904.54}
+  ]
+}</code></pre>
+
+<h2 id="curl">Probar desde la terminal</h2>
+<p><a href="https://mindicador.cl/">mindicador.cl</a> es una API gratuita y sin registro con los indicadores económicos de Chile (UF, dólar, IPC, UTM), tomados del Banco Central. Pruébala con <code>curl</code>; con <code>jq</code> (<code>sudo pacman -S jq</code>) la respuesta se ve ordenada:</p>
+<pre><code class="language-bash">curl -s https://mindicador.cl/api/uf | jq '.serie[0]'</code></pre>
+
+<h2 id="python">Consumir una API con Python</h2>
+<pre><code class="language-python" data-ejecutar>import requests
+
+respuesta = requests.get("https://mindicador.cl/api/dolar/2025", timeout=30)
+print(respuesta.status_code)
+print(respuesta.headers["Content-Type"])
+
+datos = respuesta.json()
+print(list(datos.keys()))
+print(len(datos["serie"]), "valores")</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">200
+application/json; charset=utf-8
+[&#x27;version&#x27;, &#x27;autor&#x27;, &#x27;codigo&#x27;, &#x27;nombre&#x27;, &#x27;unidad_medida&#x27;, &#x27;serie&#x27;]
+248 valores</code></pre><!--/resultado-->
+<ul>
+<li><code>timeout=30</code> evita que el programa espere para siempre si el servidor no responde. Ponlo siempre.</li>
+<li><code>.json()</code> convierte el cuerpo de la respuesta en diccionarios y listas de Python.</li>
+</ul>
+<h3>De JSON a una tabla</h3>
+<p>La lista <code>serie</code> tiene un diccionario por día: es exactamente lo que espera <code>pd.DataFrame</code>.</p>
+<pre><code class="language-python" data-ejecutar>import pandas as pd
+
+dolar = pd.DataFrame(datos["serie"])
+dolar["fecha"] = pd.to_datetime(dolar["fecha"], utc=True).dt.tz_convert("America/Santiago")
+mensual = dolar.groupby(dolar["fecha"].dt.month)["valor"].mean().round(1)
+mensual</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">fecha
+1     1000.8
+2      956.6
+3      932.6
+4      962.0
+5      941.0
+6      938.0
+7      951.6
+8      966.3
+9      960.4
+10     954.0
+11     935.7
+12     916.2
+Name: valor, dtype: float64</code></pre><!--/resultado-->
+<p>Las fechas vienen en hora UTC (la <code>Z</code> del final). A las 03:00 UTC es medianoche en Chile, así que se convierten a la zona horaria de Santiago para que cada valor quede en su día correcto. Este tipo de detalle aparece siempre que juntas datos de sistemas distintos.</p>
+<h3>Parámetros de búsqueda</h3>
+<p>El portal de datos abiertos del Estado, <a href="https://datos.gob.cl/">datos.gob.cl</a>, tiene una API para buscar conjuntos de datos. Los parámetros se pasan con <code>params</code>, y <code>requests</code> arma la URL:</p>
+<pre><code class="language-python" data-ejecutar>r = requests.get("https://datos.gob.cl/api/3/action/package_search",
+                 params={"q": "matricula educacion superior", "rows": 3}, timeout=30)
+resultado = r.json()["result"]
+
+print("Conjuntos encontrados:", resultado["count"])
+for paquete in resultado["results"]:
+    organizacion = (paquete.get("organization") or {}).get("title", "sin organización")
+    print("-", paquete["title"], "|", organizacion)</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">Conjuntos encontrados: 36
+- Matrícula en Educación Superior | Subsecretaría de Educación
+- Titulados en Educación Superior | Subsecretaría de Educación
+- Pruebas de admisión a la educación superior | Subsecretaría de Educación</code></pre><!--/resultado-->
+<p>Los resultados pueden cambiar con el tiempo, porque el portal se actualiza. Es una buena fuente para el <a href="../proyectos/7-proyecto-final.html">proyecto final</a>.</p>
+
+<h2 id="errores">Cuando algo sale mal</h2>
+<p>Revisa siempre el código de estado antes de usar la respuesta. <code>raise_for_status()</code> lanza una excepción si el código es de error:</p>
+<pre><code class="language-python" data-ejecutar="error">r = requests.get("https://mindicador.cl/api/indicador-inventado", timeout=30)
+print(r.status_code, r.json()["message"])
+r.raise_for_status()</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">500 Indicador económico incorrecto
+HTTPError: 500 Server Error: Internal Server Error for url: https://mindicador.cl/api/indicador-inventado</code></pre><!--/resultado-->
+<p>Fíjate que esta API responde 500 cuando pides un indicador que no existe, aunque según la convención debería ser 404. Las APIs reales no siempre siguen las reglas: lee su documentación y prueba los casos de error antes de confiar en ellas.</p>
+
+<h2 id="buenas-practicas">Buenas prácticas</h2>
+<ul>
+<li><strong>Claves fuera del código.</strong> Muchas APIs piden una clave (API key) que se envía en un encabezado. Va en <code>.env</code>, nunca en el repositorio.</li>
+<li><strong>Respeta los límites.</strong> Si la API permite 60 peticiones por minuto, no hagas 1.000 en un ciclo. Guarda lo descargado en un archivo y trabaja desde ahí.</li>
+<li><strong>Pide solo lo necesario.</strong> Si la API permite filtrar por fecha, filtra ahí y no en tu código.</li>
+<li><strong>Paginación.</strong> Las APIs grandes devuelven los resultados por páginas (<code>page</code>, <code>offset</code>, <code>next</code>). Lee la documentación para saber cómo pedir la siguiente.</li>
+</ul>
+<p>Otras APIs chilenas que sirven para proyectos, ambas con registro gratuito: la del <a href="https://si3.bcentral.cl/estadisticas/Principal1/Web_Services/index_API_sec1_es.htm">Banco Central</a> y la de la <a href="https://api.cmfchile.cl/">CMF</a>.</p>
+
+<h2 id="ejercicios">Ejercicios</h2>
+<div class="ejercicio">
+<p><span class="num-ej">1.</span> Descarga la UF de 2025 y muestra su valor el primer y el último día con dato del año, y cuánto subió en porcentaje.</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-python" data-ejecutar>uf = pd.DataFrame(requests.get("https://mindicador.cl/api/uf/2025", timeout=30).json()["serie"])
+uf["fecha"] = pd.to_datetime(uf["fecha"], utc=True).dt.tz_convert("America/Santiago").dt.date
+uf = uf.sort_values("fecha")
+primero, ultimo = uf.iloc[0], uf.iloc[-1]
+print(primero["fecha"], primero["valor"])
+print(ultimo["fecha"], ultimo["valor"])
+print(f"Variación: {ultimo['valor'] / primero['valor'] - 1:.2%}")</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">2025-01-01 38419.17
+2025-12-31 39727.96
+Variación: 3.41%</code></pre><!--/resultado-->
+<p>La variación de la UF en un año es, aproximadamente, la inflación de ese periodo.</p>
+</details></div>
+<div class="ejercicio">
+<p><span class="num-ej">2.</span> Escribe una función documentada <code>descargar_indicador(codigo, anio)</code> que devuelva un DataFrame con fecha y valor, y que falle con un mensaje claro si el código no existe.</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-python" data-ejecutar>def descargar_indicador(codigo, anio):
+    """
+    Inputs: codigo (str) del indicador, como "uf" o "dolar", y anio (int).
+    Return: DataFrame con columnas fecha (date) y valor (float), ordenado por fecha.
+    Qué hace: consulta mindicador.cl y convierte las fechas a la hora de Chile.
+              Lanza ValueError si la API no reconoce el indicador.
+    """
+    r = requests.get(f"https://mindicador.cl/api/{codigo}/{anio}", timeout=30)
+    if r.status_code != 200:
+        raise ValueError(f"No se pudo descargar '{codigo}': {r.json().get('message', r.status_code)}")
+    tabla = pd.DataFrame(r.json()["serie"])
+    tabla["fecha"] = pd.to_datetime(tabla["fecha"], utc=True).dt.tz_convert("America/Santiago").dt.date
+    return tabla.sort_values("fecha").reset_index(drop=True)
+
+
+descargar_indicador("utm", 2025).tail(3)</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">         fecha  valor
+9   2025-10-01  69265
+10  2025-11-01  69542
+11  2025-12-01  69542</code></pre><!--/resultado-->
+</details></div>
+
+<h2 id="siguiente">El paso siguiente: hacer tu propia API</h2>
+<p>Consumir APIs es la mitad. La otra mitad, que es lo que hace un desarrollador backend, es construirlas. En el <a href="../proyectos/6-api-fastapi.html">Proyecto 6</a> haces una API con FastAPI sobre la base de la tienda.</p>
+
+<h2 id="documentacion">Para profundizar</h2>
+<ul>
+<li><a href="https://developer.mozilla.org/es/docs/Web/HTTP/Overview">Generalidades de HTTP</a> y <a href="https://developer.mozilla.org/es/docs/Web/HTTP/Status">códigos de estado</a>, en MDN (en español).</li>
+<li><a href="https://requests.readthedocs.io/en/latest/user/quickstart/">Guía rápida de requests</a>.</li>
+<li><a href="https://docs.python.org/es/3/library/json.html">Módulo json de Python</a>.</li>
+</ul>
+
+<div class="fin-pagina"><button class="marcar" type="button">Marcar como terminada</button></div>
+<nav class="anterior-siguiente" aria-label="Páginas anterior y siguiente"></nav>
+</main>
+<footer class="pie">Guía de estudio para prácticas de informática · Los datos de práctica son ficticios.</footer>
+</body>
+</html>

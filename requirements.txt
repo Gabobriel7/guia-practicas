@@ -1,0 +1,8 @@
+pandas
+matplotlib
+openpyxl
+sqlalchemy
+psycopg[binary]
+requests
+fastapi[standard]
+pytest

@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="es" data-raiz="..">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Soporte TI y redes · Guía de prácticas</title>
+<meta name="description" content="Qué piden las prácticas de soporte TI, repaso de redes para diagnosticar fallas, comandos de Windows y Linux, Active Directory, mesa de ayuda con prioridades y SLA, y ciberseguridad básica.">
+<link rel="icon" href="../assets/icono.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/estilo.css">
+<script>try{var t=JSON.parse(localStorage.getItem("guia-practicas:tema"));if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" defer></script>
+<script src="../assets/paginas.js" defer></script>
+<script src="../assets/guia.js" defer></script>
+</head>
+<body>
+<a class="saltar" href="#contenido">Saltar al contenido</a>
+<header class="barra">
+<button class="boton-barra menu-boton" type="button" aria-controls="menu" aria-expanded="false">Menú</button>
+<a class="marca" href="../index.html">Guía de <span>prácticas</span></a>
+<button class="boton-barra tema-boton" type="button" aria-label="Cambiar entre tema claro y oscuro">Tema</button>
+</header>
+<nav id="menu" class="menu" aria-label="Contenido de la guía"></nav>
+<main id="contenido" class="pagina">
+<p class="migas">Complementos · 5 de 6</p>
+<h1>Soporte TI y redes</h1>
+<p class="bajada">Más de una de cada cuatro prácticas de informática de la muestra son de soporte: mesa de ayuda, infraestructura, redes. Son más fáciles de conseguir en los primeros años y enseñan cómo funciona una empresa por dentro. Esta página te deja preparado para postular a una.</p>
+
+<div class="ficha">
+<div><strong>Tiempo</strong>3 a 4 horas</div>
+<div><strong>Necesitas</strong>Tu terminal de Linux</div>
+<div><strong>Al terminar sabrás</strong>Diagnosticar fallas de red y atender un ticket con método</div>
+</div>
+<nav class="indice-pagina" aria-label="En esta página"></nav>
+
+<h2 id="que-piden">Qué piden</h2>
+<p>En los 49 avisos de soporte, el 63% menciona redes o tareas de soporte y el 27% ciberseguridad. Las tareas que más se repiten:</p>
+<ul>
+<li>Atender requerimientos e incidencias de usuarios por mesa de ayuda (tickets).</li>
+<li>Preparar y configurar computadores, notebooks e impresoras.</li>
+<li>Administrar usuarios, accesos y permisos, muchas veces en Active Directory o Microsoft 365.</li>
+<li>Diagnosticar problemas de conectividad.</li>
+<li>Apoyar en seguridad: respaldos, actualizaciones, control de accesos.</li>
+</ul>
+<p>Más que saber de memoria, valoran el <strong>método para diagnosticar</strong> y la <strong>forma de tratar a los usuarios</strong>.</p>
+
+<h2 id="redes">Repaso de redes para diagnosticar</h2>
+<p>En la malla, Redes y Ciberseguridad viene más adelante. Para una práctica de soporte necesitas desde ya estos conceptos:</p>
+<div class="tabla"><table>
+<thead><tr><th>Concepto</th><th>Qué es</th></tr></thead>
+<tbody>
+<tr><td>Dirección IP</td><td>El identificador de un equipo en la red. Las privadas (192.168.x.x, 10.x.x.x, 172.16 a 172.31) son de la red interna; la pública es la que ve internet.</td></tr>
+<tr><td>Máscara o prefijo</td><td>Dice qué parte de la IP es la red. <code>/24</code> equivale a 255.255.255.0: 256 direcciones, 254 usables para equipos.</td></tr>
+<tr><td>Puerta de enlace (gateway)</td><td>El router por el que sale todo lo que no es de tu red local.</td></tr>
+<tr><td>DNS</td><td>Traduce nombres (usm.cl) a direcciones IP. Si falla, "no hay internet" aunque la conexión funcione.</td></tr>
+<tr><td>DHCP</td><td>Entrega automáticamente IP, máscara, gateway y DNS a cada equipo que se conecta.</td></tr>
+<tr><td>Puerto</td><td>Identifica un servicio dentro de un equipo: 22 SSH, 53 DNS, 80 HTTP, 443 HTTPS, 3389 escritorio remoto de Windows, 5432 PostgreSQL.</td></tr>
+</tbody></table></div>
+<p>El modelo TCP/IP ordena todo en capas: enlace (cable o Wi-Fi), internet (IP), transporte (TCP y UDP, con sus puertos) y aplicación (HTTP, DNS). Al diagnosticar, se revisa de abajo hacia arriba.</p>
+
+<h3 id="diagnostico">"No tengo internet": el diagnóstico paso a paso</h3>
+<ol class="pasos">
+<li><strong>¿Hay conexión física o Wi-Fi?</strong> Cable conectado, luz en el puerto, Wi-Fi asociado a la red correcta.</li>
+<li><strong>¿El equipo tiene IP?</strong> Si la IP empieza con 169.254, el equipo no recibió dirección del DHCP: el problema está en la red local o en el servidor DHCP.</li>
+<li><strong>¿Llego al gateway?</strong> Si el ping al gateway falla, el problema es local: cable, switch, Wi-Fi.</li>
+<li><strong>¿Llego a internet por IP?</strong> <code>ping 8.8.8.8</code>. Si funciona pero las páginas no cargan, sospecha del DNS.</li>
+<li><strong>¿Funciona el DNS?</strong> <code>nslookup usm.cl</code>. Si no resuelve, prueba con otro servidor DNS.</li>
+<li><strong>¿Es solo un sitio o un programa?</strong> Puede ser el proxy, el firewall o el propio servicio caído.</li>
+</ol>
+<div class="tabla"><table>
+<thead><tr><th>Para...</th><th>Windows</th><th>Linux</th></tr></thead>
+<tbody>
+<tr><td>Ver IP, máscara y gateway</td><td><code>ipconfig /all</code></td><td><code>ip a</code> y <code>ip route</code></td></tr>
+<tr><td>Probar si un equipo responde</td><td><code>ping 8.8.8.8</code></td><td><code>ping -c 4 8.8.8.8</code></td></tr>
+<tr><td>Ver el camino hasta un destino</td><td><code>tracert usm.cl</code></td><td><code>tracepath usm.cl</code></td></tr>
+<tr><td>Probar el DNS</td><td><code>nslookup usm.cl</code></td><td><code>resolvectl query usm.cl</code>, <code>dig usm.cl</code> o <code>nslookup usm.cl</code></td></tr>
+<tr><td>Renovar la IP</td><td><code>ipconfig /release</code> y <code>/renew</code></td><td>Desconectar y conectar en NetworkManager (<code>nmcli</code>)</td></tr>
+<tr><td>Ver puertos abiertos</td><td><code>netstat -ano</code></td><td><code>ss -tulpn</code></td></tr>
+</tbody></table></div>
+<p>Practica en tu CachyOS: corre <code>ip a</code> e identifica tu IP privada y tu prefijo, <code>ip route</code> para ver tu gateway, y <code>ss -tulpn</code> para ver el puerto 5432 de tu PostgreSQL abierto solo en 127.0.0.1.</p>
+
+<h2 id="windows">Windows, Active Directory y Microsoft 365</h2>
+<p>Aunque uses Linux, la mayoría de las oficinas usan Windows administrado de forma centralizada:</p>
+<ul>
+<li><strong>Active Directory (AD):</strong> el directorio de la empresa. Guarda <strong>usuarios</strong>, <strong>grupos</strong> y <strong>equipos</strong>, ordenados en <strong>unidades organizativas</strong> (por ejemplo, por área). Un usuario entra a cualquier computador del <strong>dominio</strong> con su misma cuenta.</li>
+<li><strong>Directivas de grupo (GPO):</strong> reglas que se aplican a muchos equipos a la vez: fondo de pantalla, bloqueo de USB, impresoras.</li>
+<li><strong>Microsoft Entra ID:</strong> la versión en la nube del directorio, que usan Microsoft 365, Teams y Outlook. Desde el centro de administración se crean usuarios, se asignan licencias y se restablecen contraseñas.</li>
+<li><strong>Permisos de carpetas compartidas:</strong> se asignan a grupos, no a personas sueltas. Así, cuando alguien cambia de área, basta con moverlo de grupo. Es el mismo principio de mínimo privilegio que viste en <a href="../sql/6-crear-y-modificar.html#permisos">los permisos de SQL</a>.</li>
+</ul>
+
+<h2 id="mesa">Mesa de ayuda: atender con método</h2>
+<h3>Incidente o requerimiento</h3>
+<ul>
+<li><strong>Incidente:</strong> algo que funcionaba dejó de funcionar ("no imprime", "no entra al correo").</li>
+<li><strong>Requerimiento:</strong> una solicitud nueva ("necesito acceso a la carpeta de Finanzas", "instalar Power BI").</li>
+</ul>
+<p>Esta distinción viene de ITIL, el marco de buenas prácticas de servicios de TI más usado.</p>
+<h3>Prioridad = impacto × urgencia</h3>
+<div class="tabla"><table>
+<thead><tr><th></th><th>Urgencia alta</th><th>Urgencia baja</th></tr></thead>
+<tbody>
+<tr><td><strong>Impacto alto</strong> (muchas personas o un proceso crítico)</td><td>Crítica: se atiende de inmediato</td><td>Alta</td></tr>
+<tr><td><strong>Impacto bajo</strong> (una persona)</td><td>Media</td><td>Baja</td></tr>
+</tbody></table></div>
+<p>Una caja registradora que no funciona en diciembre es crítica; cambiar el fondo de pantalla de un gerente es baja, aunque lo pida un gerente. Cada prioridad tiene un tiempo máximo de respuesta y de solución acordado: el <strong>SLA</strong>.</p>
+<h3>Un buen ticket</h3>
+<pre><code class="language-plaintext">Título:      Impresora del 2° piso no imprime desde ningún equipo
+Usuario:     Marta Vera, Ventas (anexo 2231)
+Desde:       Hoy, 9:40
+Afecta a:    Todo el piso (8 personas)            -> impacto alto
+Probado:     Reinicié la impresora; responde a ping; la cola tiene 14 trabajos atascados
+Prioridad:   Alta
+Estado:      Escalado a nivel 2 (servidor de impresión)</code></pre>
+<p>Un ticket así permite que otra persona continúe sin volver a preguntar. Y al cerrar, confirma con el usuario que quedó resuelto y explícale en palabras simples qué pasó, sin tecnicismos.</p>
+
+<h2 id="seguridad">Ciberseguridad básica</h2>
+<ul>
+<li><strong>Phishing:</strong> correos que imitan a alguien confiable para robar claves. Señales: urgencia, remitente raro, enlaces que no van a donde dicen, adjuntos inesperados. En soporte, enseñar a reconocerlo es parte del trabajo.</li>
+<li><strong>Autenticación de dos factores (MFA):</strong> la contraseña sola ya no basta.</li>
+<li><strong>Contraseñas:</strong> largas, únicas por servicio y guardadas en un gestor.</li>
+<li><strong>Actualizaciones:</strong> la mayoría de los ataques usan fallas que ya tenían parche.</li>
+<li><strong>Respaldo 3-2-1:</strong> tres copias, en dos medios distintos, una fuera del lugar.</li>
+<li><strong>Mínimo privilegio:</strong> cada persona y cada sistema con solo los permisos que necesita.</li>
+<li><strong>Reportar:</strong> ante un incidente (un clic en un enlace sospechoso, un equipo perdido), avisar de inmediato es más importante que ocultarlo.</li>
+</ul>
+
+<h2 id="practicar">Cómo practicar</h2>
+<ul>
+<li>Con la <a href="https://www.microsoft.com/es-es/evalcenter/evaluate-windows-11-enterprise">evaluación gratuita de Windows 11</a> en una máquina virtual, practica administrar usuarios locales, permisos de carpetas y los comandos de red. Microsoft también ofrece evaluaciones de Windows Server para practicar Active Directory.</li>
+<li><a href="https://www.netacad.com/">Cisco Networking Academy</a> tiene cursos introductorios de redes y de ciberseguridad; revisa cuáles son gratuitos y si están en español.</li>
+<li><a href="https://learn.microsoft.com/es-es/training/">Microsoft Learn</a> tiene rutas gratuitas sobre Windows, Microsoft 365 y Entra ID.</li>
+<li>En inglés, los videos gratuitos de <a href="https://www.professormesser.com/">Professor Messer</a> cubren las certificaciones de soporte y redes más conocidas (CompTIA A+ y Network+).</li>
+</ul>
+
+<h2 id="ejercicios">Ejercicios</h2>
+<div class="ejercicio">
+<p><span class="num-ej">1.</span> Un usuario dice que "no tiene internet". Su IP es 169.254.18.7. ¿Qué significa y por dónde sigues?</p>
+<details class="solucion"><summary>Ver solución</summary><p>El equipo no recibió dirección del DHCP y se asignó una automática, que no sirve para salir. El problema está antes de internet: revisa el cable o el Wi-Fi, si otros equipos del mismo lugar tienen el mismo problema (impacto) y el servidor DHCP o el router. Renovar la IP puede resolverlo si fue algo momentáneo.</p></details>
+</div>
+<div class="ejercicio">
+<p><span class="num-ej">2.</span> <code>ping 8.8.8.8</code> funciona, pero ninguna página carga. ¿Qué pruebas y por qué?</p>
+<details class="solucion"><summary>Ver solución</summary><p>Hay salida a internet por IP, así que la red funciona. Lo más probable es el DNS: prueba <code>nslookup usm.cl</code>. Si no resuelve, revisa qué servidor DNS tiene configurado el equipo y prueba con otro. Si sí resuelve, revisa el proxy o el navegador.</p></details>
+</div>
+<div class="ejercicio">
+<p><span class="num-ej">3.</span> Llegan tres tickets a la vez: (a) el gerente pide instalar un programa para el lunes; (b) el sistema de ventas no funciona en una tienda un sábado; (c) una persona olvidó su contraseña. ¿En qué orden los atiendes?</p>
+<details class="solucion"><summary>Ver solución</summary><p>Primero (b): impacto alto (una tienda sin vender) y urgencia alta (sábado, el día de más venta). Después (c): una persona sin poder trabajar, se resuelve rápido. Al final (a): es un requerimiento con plazo hasta el lunes. Que lo pida un gerente no cambia el impacto.</p></details>
+</div>
+
+<div class="fin-pagina"><button class="marcar" type="button">Marcar como terminada</button></div>
+<nav class="anterior-siguiente" aria-label="Páginas anterior y siguiente"></nav>
+</main>
+<footer class="pie">Guía de estudio para prácticas de informática · Los datos de práctica son ficticios.</footer>
+</body>
+</html>

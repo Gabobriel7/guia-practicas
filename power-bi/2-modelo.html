@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="es" data-raiz="..">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Power Query y modelo estrella · Guía de prácticas</title>
+<meta name="description" content="Transformar datos con Power Query, entender el modelo estrella (hechos y dimensiones), crear relaciones con la cardinalidad y dirección correctas, y preparar la tabla calendario en Power BI.">
+<link rel="icon" href="../assets/icono.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/estilo.css">
+<script>try{var t=JSON.parse(localStorage.getItem("guia-practicas:tema"));if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<script src="../assets/paginas.js" defer></script>
+<script src="../assets/guia.js" defer></script>
+</head>
+<body>
+<a class="saltar" href="#contenido">Saltar al contenido</a>
+<header class="barra">
+<button class="boton-barra menu-boton" type="button" aria-controls="menu" aria-expanded="false">Menú</button>
+<a class="marca" href="../index.html">Guía de <span>prácticas</span></a>
+<button class="boton-barra tema-boton" type="button" aria-label="Cambiar entre tema claro y oscuro">Tema</button>
+</header>
+<nav id="menu" class="menu" aria-label="Contenido de la guía"></nav>
+<main id="contenido" class="pagina">
+<p class="migas">Power BI · 2 de 5</p>
+<h1>Power Query y modelo estrella</h1>
+<p class="bajada">Un informe de Power BI es tan bueno como su modelo. Esta página trata de lo que no se ve en el dashboard pero decide si los números están bien: cómo se preparan las tablas y cómo se conectan.</p>
+
+<div class="ficha">
+<div><strong>Tiempo</strong>4 horas</div>
+<div><strong>Necesitas</strong>El modelo creado en la página anterior</div>
+<div><strong>Al terminar tendrás</strong>Un modelo estrella con relaciones y calendario listos para DAX</div>
+</div>
+<nav class="indice-pagina" aria-label="En esta página"></nav>
+
+<h2 id="power-query">Power Query: preparar antes de modelar</h2>
+<p>Power Query es el paso de transformación. En el modelo, elige <strong>Transformar datos</strong> (Transform data) para abrir su editor. Ahí cada cambio queda registrado en <strong>Pasos aplicados</strong> y se repite solo cada vez que los datos se actualizan. Las transformaciones que más se usan:</p>
+<div class="tabla"><table>
+<thead><tr><th>Transformación</th><th>Para qué</th></tr></thead>
+<tbody>
+<tr><td>Cambiar tipo</td><td>Que las fechas sean fechas y los montos números. Es lo primero que se revisa.</td></tr>
+<tr><td>Quitar columnas</td><td>Un modelo con columnas que nadie usa es más pesado y más confuso.</td></tr>
+<tr><td>Columna personalizada</td><td>Calcular por fila, por ejemplo el monto.</td></tr>
+<tr><td>Filtrar filas</td><td>Sacar lo que no corresponde, como filas de prueba.</td></tr>
+<tr><td>Combinar consultas</td><td>Un JOIN entre dos tablas.</td></tr>
+<tr><td>Anexar consultas</td><td>Pegar una tabla debajo de otra, como los archivos de varios meses.</td></tr>
+<tr><td>Anular dinamización</td><td>Convertir columnas en filas: una planilla con un mes por columna pasa a tener una fila por mes.</td></tr>
+</tbody></table></div>
+<h3>Agregar el monto de cada línea</h3>
+<p>En la consulta <code>Ventas</code>: <strong>Agregar columna</strong>, <strong>Columna personalizada</strong>, con nombre <code>monto</code> y la fórmula:</p>
+<pre data-lenguaje="M (Power Query)"><code class="nohighlight">[cantidad] * [precio_unitario] * (1 - [descuento])</code></pre>
+<p>Cámbiale el tipo a número decimal y aplica los cambios con <strong>Cerrar y aplicar</strong> (Close &amp; Apply).</p>
+<aside class="nota"><strong>Si el editor no se abre o no deja guardar</strong>En la web, Power Query tiene limitaciones según el origen de los datos. No te detengas: el mismo cálculo se puede hacer como <strong>columna calculada</strong> en DAX, desde el modelo, con <strong>Nueva columna</strong> (New column). Lo ves más abajo. Power Query lo practicas igual en <a href="../excel/3-limpiar-datos.html">Excel</a> o en Power BI Desktop si tienes acceso a Windows.</aside>
+
+<h2 id="estrella">El modelo estrella</h2>
+<p>En el <a href="../sql/1-bases-de-datos.html#normalizacion">repaso de bases de datos</a> viste que para operar se normaliza. Para analizar se usa otro diseño, el <strong>modelo estrella</strong>, con dos tipos de tablas:</p>
+<ul>
+<li><strong>Hechos</strong>: lo que pasó y se puede medir. Muchas filas, columnas numéricas y claves. En la tienda son <code>Ventas</code> (una fila por producto vendido) y <code>Metas</code> (una fila por sucursal y mes).</li>
+<li><strong>Dimensiones</strong>: cómo se describen y filtran los hechos. Pocas filas y columnas de texto. Son <code>Productos</code>, <code>Sucursales</code>, <code>Clientes</code>, <code>Vendedores</code> y <code>Calendario</code>.</li>
+</ul>
+<figure>
+<div class="diagrama desplazable">
+<svg viewBox="0 0 720 410" width="720" role="img" aria-labelledby="titulo-estrella desc-estrella">
+<title id="titulo-estrella">Modelo estrella de la tienda en Power BI</title>
+<desc id="desc-estrella">Ventas está al centro y se relaciona con Productos, Clientes, Vendedores, Sucursales y Calendario, siempre del lado muchos. Metas es otra tabla de hechos, relacionada con Sucursales y Calendario.</desc>
+<path class="linea" d="M180 55 L280 140"/><text x="186" y="52">1</text><text x="264" y="128">*</text>
+<path class="linea" d="M180 175 L280 170"/><text x="186" y="170">1</text><text x="266" y="162">*</text>
+<path class="linea" d="M180 295 L280 200"/><text x="186" y="290">1</text><text x="264" y="208">*</text>
+<path class="linea" d="M540 85 L440 140"/><text x="528" y="80">1</text><text x="448" y="130">*</text>
+<path class="linea" d="M360 340 L360 230"/><text x="366" y="334">1</text><text x="366" y="246">*</text>
+<path class="linea" d="M620 110 L620 250"/><text x="626" y="126">1</text><text x="626" y="244">*</text>
+<path class="linea" d="M440 360 L540 285"/><text x="446" y="356">1</text><text x="526" y="300">*</text>
+<rect class="caja" x="20" y="30" width="160" height="50" rx="8"/><text class="titulo-caja" x="34" y="52">Productos</text><text class="suave-txt" x="34" y="70">dimensión</text>
+<rect class="caja" x="20" y="150" width="160" height="50" rx="8"/><text class="titulo-caja" x="34" y="172">Clientes</text><text class="suave-txt" x="34" y="190">dimensión</text>
+<rect class="caja" x="20" y="270" width="160" height="50" rx="8"/><text class="titulo-caja" x="34" y="292">Vendedores</text><text class="suave-txt" x="34" y="310">dimensión</text>
+<rect class="caja-acento" x="280" y="110" width="160" height="120" rx="8"/><text class="titulo-caja" x="294" y="134">Ventas</text><text class="suave-txt" x="294" y="152">hechos: 51.223 filas</text><text class="suave-txt" x="294" y="172">fecha, cantidad,</text><text class="suave-txt" x="294" y="188">precio, descuento,</text><text class="suave-txt" x="294" y="204">claves de dimensiones</text>
+<rect class="caja" x="540" y="60" width="160" height="50" rx="8"/><text class="titulo-caja" x="554" y="82">Sucursales</text><text class="suave-txt" x="554" y="100">dimensión</text>
+<rect class="caja-acento" x="540" y="250" width="160" height="50" rx="8"/><text class="titulo-caja" x="554" y="272">Metas</text><text class="suave-txt" x="554" y="290">hechos: 118 filas</text>
+<rect class="caja" x="280" y="340" width="160" height="50" rx="8"/><text class="titulo-caja" x="294" y="362">Calendario</text><text class="suave-txt" x="294" y="380">dimensión de fechas</text>
+</svg>
+</div>
+<figcaption>El modelo de la tienda. Las relaciones van de la dimensión (1) a los hechos (*, muchos). En el celular puedes deslizar el diagrama.</figcaption>
+</figure>
+<p>Por qué se diseña así:</p>
+<ul>
+<li><strong>Filtrar es natural.</strong> Elegir "Electrohogar" en Productos filtra Ventas siguiendo la relación. Las dimensiones filtran y los hechos se suman.</li>
+<li><strong>Es rápido.</strong> El motor de Power BI está optimizado para este diseño.</li>
+<li><strong>Las medidas se mantienen simples.</strong> Con un buen modelo, la mayoría de las medidas son una suma; con uno malo, cada medida tiene que arreglar el modelo.</li>
+</ul>
+<p>La pregunta clave al diseñar es la <strong>granularidad</strong>: qué representa una fila de la tabla de hechos. En Ventas, una fila es un producto dentro de un pedido. En Metas, una sucursal en un mes. Por eso no se puede comparar una meta con un producto: no tienen la misma granularidad. Sí se pueden comparar a través de las dimensiones que comparten (Sucursales y Calendario).</p>
+
+<h2 id="relaciones">Crear las relaciones</h2>
+<p>En la vista del modelo, arrastra la columna de una tabla sobre la columna de la otra, o usa <strong>Administrar relaciones</strong> (Manage relationships). Crea estas siete:</p>
+<div class="tabla"><table>
+<thead><tr><th>Desde (muchos)</th><th>Hacia (uno)</th></tr></thead>
+<tbody>
+<tr><td><code>Ventas[producto_id]</code></td><td><code>Productos[producto_id]</code></td></tr>
+<tr><td><code>Ventas[sucursal_id]</code></td><td><code>Sucursales[sucursal_id]</code></td></tr>
+<tr><td><code>Ventas[cliente_id]</code></td><td><code>Clientes[cliente_id]</code></td></tr>
+<tr><td><code>Ventas[vendedor_id]</code></td><td><code>Vendedores[vendedor_id]</code></td></tr>
+<tr><td><code>Ventas[fecha]</code></td><td><code>Calendario[fecha]</code></td></tr>
+<tr><td><code>Metas[sucursal_id]</code></td><td><code>Sucursales[sucursal_id]</code></td></tr>
+<tr><td><code>Metas[mes]</code></td><td><code>Calendario[fecha]</code></td></tr>
+</tbody></table></div>
+<p>En cada relación revisa dos propiedades:</p>
+<ul>
+<li><strong>Cardinalidad: muchos a uno (*:1).</strong> El lado "uno" es la dimensión, donde el id no se repite. Si Power BI te propone muchos a muchos, casi siempre hay un id repetido o un tipo de dato distinto en una de las tablas.</li>
+<li><strong>Dirección del filtro: única</strong>, de la dimensión hacia los hechos. La dirección "ambas" parece cómoda, pero produce resultados difíciles de explicar y modelos ambiguos. Úsala solo si sabes exactamente por qué.</li>
+</ul>
+<p>Vuelve al informe de la página anterior: ahora cada categoría muestra sus propias unidades.</p>
+<aside class="nota"><strong>Metas y Calendario</strong>Las metas están en el primer día de cada mes (<code>2026-11-01</code>). Al filtrar por mes funcionan bien, porque el mes incluye su primer día. Si filtraras un día que no es el primero, la meta no aparecería: tiene sentido, porque no hay meta diaria.</aside>
+
+<h2 id="calendario">La tabla calendario</h2>
+<p>Las funciones de tiempo de DAX (acumulado del año, mismo periodo del año anterior) necesitan una tabla con <strong>una fila por cada día, sin huecos</strong>, aunque ese día no haya ventas. <code>Calendario</code> cubre del 1 de enero de 2025 al 31 de diciembre de 2026. Dos ajustes:</p>
+<ol class="pasos">
+<li><strong>Marcarla como tabla de fechas:</strong> clic derecho en la tabla, <strong>Marcar como tabla de fechas</strong> (Mark as date table), y elegir la columna <code>fecha</code>.</li>
+<li><strong>Ordenar los meses:</strong> selecciona <code>nombre_mes</code>, <strong>Ordenar por columna</strong> (Sort by column) y elige <code>mes</code>. Si no, los gráficos ponen "abril" antes que "enero" por orden alfabético.</li>
+</ol>
+<p>En las empresas la tabla calendario se crea así, como una tabla aparte, o con DAX: <code>CALENDAR(DATE(2025, 1, 1), DATE(2026, 12, 31))</code> en una tabla calculada, a la que después se le agregan columnas de año y mes.</p>
+
+<h2 id="columnas">Columnas calculadas que vas a necesitar</h2>
+<p>Una <strong>columna calculada</strong> se calcula fila por fila al cargar los datos y queda guardada en la tabla. Se crean desde el modelo con <strong>Nueva columna</strong>. En DAX las referencias son <code>Tabla[columna]</code>, y las funciones van en inglés con argumentos separados por coma:</p>
+<pre data-lenguaje="DAX"><code class="nohighlight">monto = Ventas[cantidad] * Ventas[precio_unitario] * (1 - Ventas[descuento])</code></pre>
+<p>(Solo si no la creaste en Power Query.)</p>
+<pre data-lenguaje="DAX"><code class="nohighlight">costo = Ventas[cantidad] * RELATED(Productos[costo_unitario])</code></pre>
+<p><code>RELATED</code> trae un valor desde la dimensión siguiendo la relación: es un BUSCARX que funciona porque ya existe la relación entre Ventas y Productos.</p>
+<pre data-lenguaje="DAX"><code class="nohighlight">hasta_ultima_venta = Calendario[fecha] &lt;= MAX(Ventas[fecha])</code></pre>
+<p>Esta va en la tabla Calendario y marca con verdadero los días hasta la última venta (30 de noviembre de 2026). Parece un detalle, pero sin ella la comparación con el año anterior te va a mentir. Lo ves en la página de DAX.</p>
+
+<h2 id="errores">Errores comunes del modelo</h2>
+<div class="tabla"><table>
+<thead><tr><th>Síntoma</th><th>Causa probable</th></tr></thead>
+<tbody>
+<tr><td>El mismo valor en todas las barras</td><td>Falta la relación entre la tabla del eje y la tabla de la medida.</td></tr>
+<tr><td>No deja crear la relación, o la crea como muchos a muchos</td><td>Ids repetidos en la dimensión, o tipos distintos (texto en un lado, número en el otro).</td></tr>
+<tr><td>Las ventas por día no calzan con el calendario</td><td><code>Ventas[fecha]</code> tiene hora; cámbiala a tipo fecha.</td></tr>
+<tr><td>Las funciones de tiempo dan resultados raros</td><td>El calendario no está marcado como tabla de fechas o tiene días faltantes.</td></tr>
+</tbody></table></div>
+
+<h2 id="documentacion">Para profundizar</h2>
+<ul>
+<li><a href="https://learn.microsoft.com/es-es/power-bi/guidance/star-schema">Importancia del esquema de estrella en Power BI</a>, guía oficial de Microsoft.</li>
+<li><a href="https://learn.microsoft.com/es-es/power-bi/transform-model/desktop-create-and-manage-relationships">Crear y administrar relaciones</a>.</li>
+<li><a href="https://learn.microsoft.com/es-es/power-bi/transform-model/desktop-date-tables">Tablas de fechas en Power BI</a>.</li>
+<li><a href="https://learn.microsoft.com/es-es/power-query/">Documentación de Power Query</a>.</li>
+</ul>
+
+<div class="fin-pagina"><button class="marcar" type="button">Marcar como terminada</button></div>
+<nav class="anterior-siguiente" aria-label="Páginas anterior y siguiente"></nav>
+</main>
+<footer class="pie">Guía de estudio para prácticas de informática · Los datos de práctica son ficticios.</footer>
+</body>
+</html>

@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="es" data-raiz="..">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Preparar tu computador · Guía de prácticas</title>
+<meta name="description" content="Instalar todo lo necesario en Linux (CachyOS o Arch): PostgreSQL con Docker, DBeaver, Python con entornos virtuales, VS Code y Jupyter, y comprobar el acceso a Excel y Power BI con la cuenta de la universidad.">
+<link rel="icon" href="../assets/icono.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/estilo.css">
+<script>try{var t=JSON.parse(localStorage.getItem("guia-practicas:tema"));if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" defer></script>
+<script src="../assets/paginas.js" defer></script>
+<script src="../assets/guia.js" defer></script>
+</head>
+<body>
+<a class="saltar" href="#contenido">Saltar al contenido</a>
+<header class="barra">
+<button class="boton-barra menu-boton" type="button" aria-controls="menu" aria-expanded="false">Menú</button>
+<a class="marca" href="../index.html">Guía de <span>prácticas</span></a>
+<button class="boton-barra tema-boton" type="button" aria-label="Cambiar entre tema claro y oscuro">Tema</button>
+</header>
+<nav id="menu" class="menu" aria-label="Contenido de la guía"></nav>
+<main id="contenido" class="pagina">
+<p class="migas">Empezar · 3 de 4</p>
+<h1>Preparar tu computador</h1>
+<p class="bajada">Todo lo que necesitas instalar y comprobar antes de empezar, pensado para Linux (CachyOS o cualquier derivada de Arch). En una tarde queda listo.</p>
+
+<div class="ficha">
+<div><strong>Tiempo</strong>2 a 3 horas</div>
+<div><strong>Necesitas</strong>Internet, tu cuenta de GitHub y tu cuenta de la universidad</div>
+<div><strong>Al terminar tendrás</strong>PostgreSQL con los datos, Python, editor y acceso a Excel y Power BI</div>
+</div>
+<nav class="indice-pagina" aria-label="En esta página"></nav>
+
+<h2 id="mapa">Qué vas a usar</h2>
+<div class="tabla"><table>
+<thead><tr><th>Herramienta</th><th>Para qué</th><th>Cómo en tu Linux</th></tr></thead>
+<tbody>
+<tr><td>PostgreSQL 18</td><td>Practicar SQL con la base de la tienda</td><td>Con Docker (ya lo tienes)</td></tr>
+<tr><td>DBeaver</td><td>Escribir consultas con ventanas</td><td><code>pacman</code></td></tr>
+<tr><td>Python y pandas</td><td>Análisis y automatización</td><td>Python del sistema y un entorno virtual por proyecto</td></tr>
+<tr><td>VS Code con Jupyter</td><td>Escribir código y notebooks</td><td>Ya lo tienes; faltan dos extensiones</td></tr>
+<tr><td>Excel</td><td>Fórmulas y tablas dinámicas</td><td>Excel para la web, con la cuenta de la universidad</td></tr>
+<tr><td>Power BI</td><td>Dashboards</td><td>Power BI en la web, con la cuenta de la universidad</td></tr>
+<tr><td>Git y GitHub</td><td>Guardar y mostrar tus proyectos</td><td>Ya configurado</td></tr>
+</tbody></table></div>
+
+<h2 id="clonar">1. Descarga esta guía con sus datos</h2>
+<p>Los datos de práctica, los scripts y las soluciones están en el repositorio de esta guía. Clónalo en tu carpeta de proyectos:</p>
+<pre><code class="language-bash">mkdir -p ~/Proyectos
+cd ~/Proyectos
+git clone https://github.com/Gabobriel7/guia-practicas.git
+cd guia-practicas
+ls</code></pre>
+<p>Vas a ver la carpeta <code>datos/</code> con los CSV y los Excel, el archivo <code>compose.yaml</code> que levanta PostgreSQL y la carpeta <code>soluciones/</code>. Si más adelante la guía se actualiza, traes los cambios con <code>git pull</code> dentro de esa carpeta.</p>
+
+<h2 id="postgresql">2. PostgreSQL con Docker</h2>
+<h3>Por qué con Docker y no con pacman</h3>
+<p>Podrías instalar PostgreSQL con <code>sudo pacman -S postgresql</code>, pero en una distribución que se actualiza continuamente como CachyOS hay un problema: cuando llega una versión mayor nueva (PostgreSQL 19 salió en noviembre de 2026), el paquete se actualiza y la base deja de arrancar hasta que migras los datos a mano con <code>pg_upgrade</code>. Con Docker eliges la versión y no cambia hasta que tú lo decidas.</p>
+<p><strong>Docker en tres frases:</strong> una <em>imagen</em> es un programa empaquetado con todo lo que necesita (aquí, PostgreSQL 18). Un <em>contenedor</em> es esa imagen funcionando, aislada del resto del sistema. Un <em>volumen</em> es donde el contenedor guarda datos que sobreviven aunque lo borres y lo vuelvas a crear.</p>
+<h3>Levantar la base</h3>
+<ol class="pasos">
+<li>Comprueba que Docker funciona. Si el segundo comando dice <code>permission denied</code>, ejecuta las dos líneas de la nota de abajo.
+<pre><code class="language-bash">systemctl is-active docker.socket
+docker run --rm hello-world</code></pre></li>
+<li>Desde la carpeta de la guía, enciende el contenedor. La primera vez descarga la imagen, que ocupa unos 650 MB en disco:
+<pre><code class="language-bash">cd ~/Proyectos/guia-practicas
+docker compose up -d</code></pre></li>
+<li>Carga los datos de la tienda. Crea las tablas y lee los CSV en unos segundos:
+<pre><code class="language-bash">docker compose exec db psql -U postgres -d tienda -f /datos/cargar_tienda.sql</code></pre>
+Al final debe mostrar una tabla con la cantidad de filas: 21968 pedidos y 51223 en detalle_pedido.</li>
+<li>Prueba una consulta:
+<pre><code class="language-bash">docker compose exec db psql -U postgres -d tienda -c "SELECT count(*) FROM productos;"</code></pre>
+Debe responder 111.</li>
+</ol>
+<aside class="nota"><strong>Si Docker pide permisos</strong>Agrega tu usuario al grupo <code>docker</code> y activa el servicio. Después cierra sesión y vuelve a entrar, porque los grupos se cargan al iniciar sesión.
+<pre><code class="language-bash">sudo usermod -aG docker $USER
+sudo systemctl enable --now docker.socket</code></pre></aside>
+<h3>Uso diario</h3>
+<div class="tabla"><table>
+<thead><tr><th>Quiero...</th><th>Comando (desde la carpeta de la guía)</th></tr></thead>
+<tbody>
+<tr><td>Encender la base</td><td><code>docker compose up -d</code></td></tr>
+<tr><td>Abrir la consola SQL</td><td><code>docker compose exec db psql -U postgres -d tienda</code></td></tr>
+<tr><td>Apagarla (los datos quedan)</td><td><code>docker compose stop</code></td></tr>
+<tr><td>Volver los datos a como estaban al principio</td><td>Correr de nuevo <code>cargar_tienda.sql</code></td></tr>
+<tr><td>Borrar todo, contenedor y datos</td><td><code>docker compose down -v</code></td></tr>
+</tbody></table></div>
+<p>El contenedor está configurado para encenderse solo cuando inicias el computador. Si no quieres eso, apágalo con <code>docker compose stop</code> cuando termines.</p>
+<h3>DBeaver: consultas con ventanas</h3>
+<pre><code class="language-bash">sudo pacman -S dbeaver</code></pre>
+<p>Ábrelo y crea una conexión PostgreSQL con host <code>localhost</code>, puerto <code>5432</code>, base <code>tienda</code>, usuario <code>postgres</code> y contraseña <code>practica</code>. Los pasos con detalle están en <a href="../sql/2-primeras-consultas.html#conectarte">Primeras consultas</a>.</p>
+<aside class="ojo"><strong>Sobre la contraseña "practica"</strong>Es aceptable solo porque el puerto queda abierto únicamente en tu computador (eso dice <code>127.0.0.1</code> en <code>compose.yaml</code>). Nunca uses una contraseña así en algo que esté en internet.</aside>
+
+<h2 id="python">3. Python con entornos virtuales</h2>
+<p>CachyOS trae Python. Pero no se instalan librerías en el Python del sistema (<code>pip install</code> lo bloquea con el error <code>externally-managed-environment</code>), porque podrías romper programas del sistema que dependen de él. La solución es un <strong>entorno virtual</strong> por proyecto: una carpeta <code>.venv</code> con su propio Python y sus propias librerías.</p>
+<ol class="pasos">
+<li>Crea el entorno dentro de la carpeta del proyecto:
+<pre><code class="language-bash">mkdir -p ~/Proyectos/practica-python
+cd ~/Proyectos/practica-python
+python -m venv .venv</code></pre></li>
+<li>Actívalo. Tu terminal es <strong>fish</strong>, así que el archivo es distinto al de bash:
+<pre><code class="language-bash">source .venv/bin/activate.fish</code></pre>
+Al inicio de la línea aparece <code>(.venv)</code>. Para salir: <code>deactivate</code>. En bash sería <code>source .venv/bin/activate</code>.</li>
+<li>Instala lo que vas a usar en la guía:
+<pre><code class="language-bash">pip install pandas matplotlib openpyxl sqlalchemy "psycopg[binary]" ipykernel</code></pre></li>
+<li>Guarda la lista para poder recrear el entorno en otro computador:
+<pre><code class="language-bash">pip freeze &gt; requirements.txt</code></pre>
+Quien clone tu proyecto lo recrea con <code>pip install -r requirements.txt</code>.</li>
+</ol>
+<p>La carpeta <code>.venv</code> nunca se sube a GitHub: va en el <code>.gitignore</code> (lo ves en <a href="git-y-github.html">Git y GitHub</a>).</p>
+
+<h2 id="vscode">4. VS Code con notebooks</h2>
+<p>Instala dos extensiones desde la terminal:</p>
+<pre><code class="language-bash">code --install-extension ms-python.python
+code --install-extension ms-toolsai.jupyter</code></pre>
+<p>Un <strong>notebook</strong> (<code>.ipynb</code>) mezcla código, resultados y texto en celdas que se ejecutan de a una. Es la forma más cómoda de explorar datos. Para crear uno en VS Code: <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>, "Create: New Jupyter Notebook", y arriba a la derecha elige como kernel el Python de tu <code>.venv</code>.</p>
+<p>Si algún día quieres practicar sin tu computador, <a href="https://colab.research.google.com/">Google Colab</a> da notebooks gratis en el navegador con pandas ya instalado.</p>
+
+<h2 id="microsoft">5. Excel y Power BI con la cuenta de la universidad</h2>
+<p>Excel de escritorio y Power BI Desktop solo existen para Windows. En Linux usas sus versiones web, que entran con tu correo de la universidad. Comprueba hoy qué te permite tu cuenta, porque cada universidad habilita cosas distintas:</p>
+<ol class="pasos">
+<li><strong>Excel:</strong> entra a <a href="https://www.office.com/">office.com</a> con tu correo de la universidad, abre Excel y crea un libro. Sube <code>datos/ventas_2026.xlsx</code> a tu OneDrive y ábrelo.</li>
+<li>En ese libro, abre la pestaña <strong>Datos</strong> y fíjate si aparece <strong>Obtener datos</strong>. Si aparece, puedes usar Power Query en Excel; si no, lo practicarás dentro de Power BI. Microsoft reserva parte de Power Query en Excel para la web a ciertos planes.</li>
+<li><strong>Power BI:</strong> entra a <a href="https://app.powerbi.com/">app.powerbi.com</a> con el mismo correo. Debes ver <strong>Mi área de trabajo</strong> en el menú izquierdo. Con la licencia gratuita puedes crear informes ahí, para ti.</li>
+</ol>
+<aside class="nota"><strong>Si Power BI no te deja entrar</strong>Algunas universidades no habilitan Power BI. Tienes tres salidas: usar un computador de los laboratorios con Windows, instalar Windows 11 en una máquina virtual con la <a href="https://www.microsoft.com/es-es/evalcenter/evaluate-windows-11-enterprise">evaluación gratuita de 90 días</a> de Microsoft, o practicar los mismos conceptos con <a href="https://lookerstudio.google.com/">Looker Studio</a>, gratis con una cuenta de Google. Lo explica <a href="../power-bi/1-empezar.html">Power BI: qué es y cómo usarlo desde Linux</a>.</aside>
+<p>Para trabajar sin internet existe LibreOffice Calc, que ya tienes instalado. Sirve para practicar la lógica de las fórmulas, pero algunos nombres cambian y la interfaz es otra: para preparar una práctica, usa Excel.</p>
+
+<h2 id="cuentas">6. Cuentas opcionales que valen la pena</h2>
+<ul>
+<li><strong><a href="https://education.github.com/pack">GitHub Education</a>:</strong> con la verificación de estudiante tienes GitHub Copilot gratis, además de otros beneficios. Postula desde la configuración de tu cuenta con tu correo de la universidad y un comprobante de matrícula.</li>
+<li><strong>Cuenta de Google:</strong> para Colab, Looker Studio y el entorno de pruebas gratuito de BigQuery que usarás en <a href="../complementos/nube.html">La nube</a>.</li>
+</ul>
+
+<h2 id="check">Lista final</h2>
+<ul class="lista-check">
+<li><input type="checkbox" id="eq-1" data-check="eq-1"><label for="eq-1">La guía está clonada en <code>~/Proyectos/guia-practicas</code>.</label></li>
+<li><input type="checkbox" id="eq-2" data-check="eq-2"><label for="eq-2"><code>SELECT count(*) FROM productos;</code> responde 111.</label></li>
+<li><input type="checkbox" id="eq-3" data-check="eq-3"><label for="eq-3">DBeaver se conecta a la base <code>tienda</code>.</label></li>
+<li><input type="checkbox" id="eq-4" data-check="eq-4"><label for="eq-4">Puedo crear y activar un entorno virtual, e <code>import pandas</code> funciona.</label></li>
+<li><input type="checkbox" id="eq-5" data-check="eq-5"><label for="eq-5">VS Code abre un notebook con el kernel del entorno virtual.</label></li>
+<li><input type="checkbox" id="eq-6" data-check="eq-6"><label for="eq-6">Abrí <code>ventas_2026.xlsx</code> en Excel para la web.</label></li>
+<li><input type="checkbox" id="eq-7" data-check="eq-7"><label for="eq-7">Veo "Mi área de trabajo" en app.powerbi.com.</label></li>
+</ul>
+<p class="suave chico">Las casillas se guardan en este navegador. Si abres la guía en el celular, tiene sus propias marcas.</p>
+
+<div class="fin-pagina"><button class="marcar" type="button">Marcar como terminada</button></div>
+<nav class="anterior-siguiente" aria-label="Páginas anterior y siguiente"></nav>
+</main>
+<footer class="pie">Guía de estudio para prácticas de informática · Los datos de práctica son ficticios.</footer>
+</body>
+</html>

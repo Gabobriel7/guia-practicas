@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="es" data-raiz="..">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Excel: lo esencial y las fórmulas · Guía de prácticas</title>
+<meta name="description" content="Tablas de Excel, referencias, SI, SI.CONJUNTO, BUSCARX, BUSCARV, SUMAR.SI.CONJUNTO, funciones de texto y fecha, errores y matrices dinámicas, en Excel en español con ejercicios y resultados esperados.">
+<link rel="icon" href="../assets/icono.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/estilo.css">
+<script>try{var t=JSON.parse(localStorage.getItem("guia-practicas:tema"));if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<script src="../assets/paginas.js" defer></script>
+<script src="../assets/guia.js" defer></script>
+</head>
+<body>
+<a class="saltar" href="#contenido">Saltar al contenido</a>
+<header class="barra">
+<button class="boton-barra menu-boton" type="button" aria-controls="menu" aria-expanded="false">Menú</button>
+<a class="marca" href="../index.html">Guía de <span>prácticas</span></a>
+<button class="boton-barra tema-boton" type="button" aria-label="Cambiar entre tema claro y oscuro">Tema</button>
+</header>
+<nav id="menu" class="menu" aria-label="Contenido de la guía"></nav>
+<main id="contenido" class="pagina">
+<p class="migas">Excel · 1 de 4</p>
+<h1>Lo esencial y las fórmulas que piden</h1>
+<p class="bajada">Cuando un aviso dice "Excel avanzado", casi siempre se refiere a esto: tablas bien armadas, BUSCARX, sumas con condiciones y fórmulas que no se rompen. Las tablas dinámicas vienen en la página siguiente.</p>
+
+<div class="ficha">
+<div><strong>Tiempo</strong>6 horas</div>
+<div><strong>Necesitas</strong><code>datos/ventas_2026.xlsx</code> abierto en Excel para la web</div>
+<div><strong>Al terminar sabrás</strong>Cruzar tablas y calcular cualquier total con condiciones</div>
+</div>
+<nav class="indice-pagina" aria-label="En esta página"></nav>
+
+<h2 id="antes">Antes de empezar</h2>
+<p>Sube <code>datos/ventas_2026.xlsx</code> a tu OneDrive de la universidad y ábrelo en Excel para la web. Tiene cuatro hojas, cada una con una <strong>tabla de Excel</strong> ya creada: <code>Ventas</code> (cada producto vendido en 2026), <code>Productos</code>, <code>Sucursales</code> y <code>Metas</code>. Son los mismos datos ficticios del módulo de SQL.</p>
+<aside class="ojo"><strong>Excel en español usa punto y coma</strong>En Chile el separador decimal es la coma, así que los argumentos de las fórmulas se separan con punto y coma: <code>=SI(A2&gt;10;"Alto";"Bajo")</code>. Los nombres de las funciones también van en español. Si en una práctica te toca un Excel en inglés, la lógica es la misma, pero cambian los nombres y se separa con coma.</aside>
+<div class="tabla"><table>
+<thead><tr><th>Español</th><th>Inglés</th><th>Español</th><th>Inglés</th></tr></thead>
+<tbody>
+<tr><td>SI</td><td>IF</td><td>SUMAR.SI.CONJUNTO</td><td>SUMIFS</td></tr>
+<tr><td>SI.CONJUNTO</td><td>IFS</td><td>CONTAR.SI.CONJUNTO</td><td>COUNTIFS</td></tr>
+<tr><td>SI.ERROR</td><td>IFERROR</td><td>PROMEDIO.SI.CONJUNTO</td><td>AVERAGEIFS</td></tr>
+<tr><td>BUSCARX</td><td>XLOOKUP</td><td>FILTRAR</td><td>FILTER</td></tr>
+<tr><td>BUSCARV</td><td>VLOOKUP</td><td>ORDENAR</td><td>SORT</td></tr>
+<tr><td>INDICE, COINCIDIR</td><td>INDEX, MATCH</td><td>UNICOS</td><td>UNIQUE</td></tr>
+<tr><td>ESPACIOS</td><td>TRIM</td><td>FIN.MES</td><td>EOMONTH</td></tr>
+<tr><td>SUSTITUIR</td><td>SUBSTITUTE</td><td>DIAS.LAB</td><td>NETWORKDAYS</td></tr>
+</tbody></table></div>
+
+<h2 id="tablas">Tablas de Excel: la base de todo</h2>
+<p>Un rango de celdas con datos no es lo mismo que una <strong>Tabla</strong> (Insertar, Tabla). Una tabla tiene nombre, crece sola cuando agregas filas, y sus fórmulas se copian a toda la columna. Es la diferencia más visible entre un Excel de principiante y uno profesional.</p>
+<p>Dentro de una tabla, las fórmulas usan <strong>referencias estructuradas</strong>: en vez de <code>H2*I2</code> escribes el nombre de la columna. <code>[@cantidad]</code> significa "la cantidad de esta fila" y <code>Ventas[monto]</code> significa "toda la columna monto de la tabla Ventas".</p>
+<h3>Agregar una columna calculada</h3>
+<ol class="pasos">
+<li>En la hoja <code>Ventas</code>, escribe <code>monto</code> en la primera celda vacía a la derecha de los encabezados. La tabla se extiende sola.</li>
+<li>En la celda de abajo escribe la fórmula y presiona <kbd>Enter</kbd>. Se copia a las 25.784 filas:
+<pre data-lenguaje="Excel"><code class="nohighlight">=[@cantidad]*[@precio_unitario]*(1-[@descuento])</code></pre></li>
+</ol>
+<h3>Referencias relativas y absolutas</h3>
+<p>Fuera de una tabla vas a ver referencias como <code>B2</code>. Al copiar la fórmula hacia abajo, <code>B2</code> pasa a <code>B3</code>: es <strong>relativa</strong>. <code>$B$2</code> no cambia al copiar: es <strong>absoluta</strong>. Se usa, por ejemplo, para dividir todas las filas por un mismo total. En Excel de escritorio, <kbd>F4</kbd> cambia entre los tipos; en el navegador puede no funcionar, así que escribe el <code>$</code> a mano.</p>
+
+<h2 id="condiciones">Condiciones: SI, Y, O, SI.CONJUNTO</h2>
+<pre data-lenguaje="Excel"><code class="nohighlight">=SI([@estado]="Entregado";[@monto];0)</code></pre>
+<p>Devuelve el monto solo si el pedido se entregó. Para varias condiciones juntas, <code>Y(...)</code> exige que se cumplan todas y <code>O(...)</code> que se cumpla al menos una:</p>
+<pre data-lenguaje="Excel"><code class="nohighlight">=SI(Y([@estado]="Entregado";[@canal]&lt;&gt;"Tienda");"Online entregado";"Otro")</code></pre>
+<p>Para clasificar en varios tramos, <code>SI.CONJUNTO</code> evita anidar un SI dentro de otro. Revisa las condiciones en orden y usa la primera que se cumple; <code>VERDADERO</code> al final funciona como "en cualquier otro caso":</p>
+<pre data-lenguaje="Excel"><code class="nohighlight">=SI.CONJUNTO([@descuento]=0;"Sin descuento";[@descuento]&lt;=0,1;"Normal";VERDADERO;"Alto")</code></pre>
+<p>Fíjate en <code>0,1</code>: el decimal también va con coma.</p>
+
+<h2 id="buscarx">Traer datos de otra tabla: BUSCARX</h2>
+<p>La tabla <code>Ventas</code> tiene el <code>producto_id</code>, pero no la categoría. Para traerla desde <code>Productos</code>, agrega una columna <code>categoria</code> con:</p>
+<pre data-lenguaje="Excel"><code class="nohighlight">=BUSCARX([@producto_id];Productos[producto_id];Productos[categoria];"Sin categoría")</code></pre>
+<p>Se lee: busca este <code>producto_id</code> en la columna <code>producto_id</code> de Productos y devuélveme lo que está en la misma fila de la columna <code>categoria</code>; si no lo encuentras, escribe "Sin categoría". Es exactamente un <code>LEFT JOIN</code> de SQL, fila por fila.</p>
+<p>Agrega de la misma forma una columna <code>region</code> desde <code>Sucursales</code>:</p>
+<pre data-lenguaje="Excel"><code class="nohighlight">=BUSCARX([@sucursal_id];Sucursales[sucursal_id];Sucursales[region])</code></pre>
+<h3>BUSCARV e INDICE con COINCIDIR</h3>
+<p>BUSCARX existe desde 2019. En planillas antiguas y en muchas pruebas de Excel vas a ver BUSCARV, así que también tienes que entenderla:</p>
+<pre data-lenguaje="Excel"><code class="nohighlight">=BUSCARV([@producto_id];Productos;4;FALSO)</code></pre>
+<p>Busca en la <em>primera</em> columna de <code>Productos</code> y devuelve la columna número 4 (categoria). El <code>FALSO</code> pide coincidencia exacta; si lo olvidas, puede devolver un valor equivocado sin avisar. Sus problemas: solo busca hacia la derecha, y si alguien inserta una columna, el 4 queda apuntando a otra cosa. La alternativa clásica, que funciona en cualquier versión, es:</p>
+<pre data-lenguaje="Excel"><code class="nohighlight">=INDICE(Productos[categoria];COINCIDIR([@producto_id];Productos[producto_id];0))</code></pre>
+
+<h2 id="sumar-si">Sumar y contar con condiciones</h2>
+<p><code>SUMAR.SI.CONJUNTO</code> suma una columna considerando solo las filas que cumplen todas las condiciones. Primero va lo que se suma y después los pares de rango y criterio:</p>
+<pre data-lenguaje="Excel"><code class="nohighlight">=SUMAR.SI.CONJUNTO(Ventas[monto];Ventas[estado];"Entregado")</code></pre>
+<p>Es la venta entregada de 2026: <span data-valor="venta_2026">$714.973.608</span>, el mismo número que diste con SQL. Con fechas, el criterio es un texto que une un operador y una fecha. Así se calcula la venta entregada de la región Metropolitana en marzo:</p>
+<pre data-lenguaje="Excel"><code class="nohighlight">=SUMAR.SI.CONJUNTO(Ventas[monto];
+    Ventas[estado];"Entregado";
+    Ventas[region];"Metropolitana";
+    Ventas[fecha];"&gt;="&amp;FECHA(2026;3;1);
+    Ventas[fecha];"&lt;"&amp;FECHA(2026;4;1))</code></pre>
+<p>Resultado: <span data-valor="ex_metro_marzo">$31.953.466</span>. El <code>&amp;</code> une textos: <code>"&gt;="&amp;FECHA(2026;3;1)</code> arma el criterio "mayor o igual al 1 de marzo". Puedes escribir la fórmula en varias líneas con <kbd>Alt</kbd>+<kbd>Enter</kbd> para que se lea mejor.</p>
+<p>La familia completa: <code>CONTAR.SI.CONJUNTO</code> (cuenta filas), <code>PROMEDIO.SI.CONJUNTO</code>, <code>MAX.SI.CONJUNTO</code> y <code>MIN.SI.CONJUNTO</code>. <code>SUMAR.SI</code> y <code>CONTAR.SI</code> son las versiones de una sola condición.</p>
+
+<h2 id="texto-fechas">Texto y fechas</h2>
+<div class="tabla"><table>
+<thead><tr><th>Fórmula</th><th>Resultado</th></tr></thead>
+<tbody>
+<tr><td><code>=ESPACIOS("  Viña del Mar  ")</code></td><td>Viña del Mar (sin espacios de más)</td></tr>
+<tr><td><code>=MAYUSC("Pinturas")</code>, <code>=MINUSC(...)</code>, <code>=NOMPROPIO("viña del mar")</code></td><td>PINTURAS, pinturas, Viña Del Mar</td></tr>
+<tr><td><code>=IZQUIERDA("HER-ELE-001";3)</code></td><td>HER</td></tr>
+<tr><td><code>=EXTRAE("HER-ELE-001";5;3)</code></td><td>ELE</td></tr>
+<tr><td><code>=SUSTITUIR("$12.990";"$";"")</code></td><td>12.990 (todavía como texto)</td></tr>
+<tr><td><code>=[@nombre]&amp;" ("&amp;[@marca]&amp;")"</code></td><td>Taladro percutor 650W (Kaltor)</td></tr>
+<tr><td><code>=AÑO([@fecha])</code>, <code>=MES([@fecha])</code></td><td>2026, 11</td></tr>
+<tr><td><code>=TEXTO([@fecha];"mmmm")</code></td><td>noviembre</td></tr>
+<tr><td><code>=FIN.MES([@fecha];0)</code></td><td>El último día de ese mes</td></tr>
+<tr><td><code>=FIN.MES([@fecha];-1)+1</code></td><td>El primer día de ese mes (útil para agrupar)</td></tr>
+<tr><td><code>=DIAS.LAB(FECHA(2026;12;1);FECHA(2026;12;31))</code></td><td>Días hábiles entre dos fechas (sin contar feriados)</td></tr>
+</tbody></table></div>
+<p>Una fecha en Excel es un número: los días contados desde 1900. Por eso se pueden restar para obtener días, y por eso una fecha mal importada aparece como 46000. Si una "fecha" queda alineada a la izquierda, Excel la tomó como texto: no se puede sumar ni agrupar hasta convertirla.</p>
+
+<h2 id="errores">Errores y cómo leerlos</h2>
+<div class="tabla"><table>
+<thead><tr><th>Error</th><th>Qué significa</th></tr></thead>
+<tbody>
+<tr><td><code>#N/A</code></td><td>BUSCARX, BUSCARV o COINCIDIR no encontraron el valor. Revisa espacios de más o números guardados como texto.</td></tr>
+<tr><td><code>#¡VALOR!</code></td><td>Operaste con un tipo equivocado, por ejemplo un texto multiplicado por un número.</td></tr>
+<tr><td><code>#¡DIV/0!</code></td><td>División por cero o por una celda vacía.</td></tr>
+<tr><td><code>#¿NOMBRE?</code></td><td>Función mal escrita o en otro idioma, o un texto sin comillas.</td></tr>
+<tr><td><code>#¡REF!</code></td><td>La fórmula apuntaba a una celda que se borró.</td></tr>
+<tr><td><code>#DESBORDAMIENTO!</code></td><td>Una fórmula que devuelve varias celdas no tiene espacio libre para hacerlo.</td></tr>
+</tbody></table></div>
+<p><code>SI.ERROR(fórmula;"texto")</code> muestra otra cosa cuando hay error. Úsalo con criterio: esconder un <code>#N/A</code> también esconde el problema que lo causó.</p>
+
+<h2 id="dinamicas">Matrices dinámicas: una fórmula, muchas celdas</h2>
+<p>Las funciones modernas devuelven listas completas que se "derraman" hacia abajo:</p>
+<pre data-lenguaje="Excel"><code class="nohighlight">=UNICOS(Productos[categoria])
+=FILTRAR(Productos[nombre];Productos[categoria]="Jardín")
+=ORDENAR(FILTRAR(Productos[[nombre]:[precio_lista]];Productos[categoria]="Jardín");6;-1)</code></pre>
+<p>La primera lista las 7 categorías sin repetir. La segunda, los productos de Jardín. La tercera, los productos de Jardín con todas sus columnas, ordenados por la sexta columna del resultado (el precio), de mayor a menor (<code>-1</code>). Es lo más parecido a un <code>SELECT ... WHERE ... ORDER BY</code> dentro de Excel.</p>
+
+<h2 id="cinta">Herramientas de la cinta que debes manejar</h2>
+<ul>
+<li><strong>Filtros y orden:</strong> las flechas de los encabezados de la tabla. Filtran por valor, color o condición.</li>
+<li><strong>Inmovilizar paneles</strong> (Vista): deja fijos los encabezados al bajar.</li>
+<li><strong>Formato condicional</strong> (Inicio): colorea celdas según su valor; por ejemplo, en rojo los cumplimientos bajo 100%.</li>
+<li><strong>Validación de datos</strong> (Datos): restringe lo que se puede escribir en una celda, por ejemplo con una lista desplegable de sucursales. Evita errores de tipeo.</li>
+<li><strong>Quitar duplicados</strong> (Datos): borra filas repetidas según las columnas que elijas. Lo usas en la página de limpieza.</li>
+</ul>
+<h3>Atajos que ahorran horas</h3>
+<div class="tabla"><table>
+<thead><tr><th>Atajo</th><th>Qué hace</th></tr></thead>
+<tbody>
+<tr><td><kbd>Ctrl</kbd>+<kbd>flecha</kbd></td><td>Salta al final de los datos en esa dirección</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>flecha</kbd></td><td>Selecciona hasta el final de los datos</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>Deshacer y rehacer</td></tr>
+<tr><td><kbd>Alt</kbd>+<kbd>Enter</kbd> (dentro de una fórmula)</td><td>Salto de línea, para fórmulas largas</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>F</kbd></td><td>Buscar</td></tr>
+</tbody></table></div>
+
+<h2 id="ejercicios">Ejercicios</h2>
+<p>Todos sobre <code>ventas_2026.xlsx</code>. El resultado esperado está calculado con los mismos datos; si tu número no coincide, revisa los filtros de estado y de fechas.</p>
+
+<div class="ejercicio">
+<p><span class="num-ej">1.</span> Agrega la columna <code>monto</code> a la tabla Ventas y calcula el total de todas las filas, sin importar el estado, y el total solo de los pedidos entregados.</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre data-lenguaje="Excel"><code class="nohighlight">=SUMA(Ventas[monto])
+=SUMAR.SI(Ventas[estado];"Entregado";Ventas[monto])</code></pre>
+<p>Total: <span data-valor="ex_total_todas">$780.565.842</span>. Entregado: <span data-valor="venta_2026">$714.973.608</span>. La diferencia son los cancelados y devueltos, que no son venta.</p>
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">2.</span> Agrega las columnas <code>categoria</code> y <code>region</code> con BUSCARX. ¿Cuántas líneas de 2026 son de Electrohogar?</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre data-lenguaje="Excel"><code class="nohighlight">=CONTAR.SI(Ventas[categoria];"Electrohogar")</code></pre>
+<p>Resultado: <span data-valor="ex_lineas_electro">3.134</span> líneas, de <span data-valor="ex_lineas_2026">25.784</span> en total.</p>
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">3.</span> ¿Cuánto vendió la región de Valparaíso en octubre de 2026 (solo entregados)?</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre data-lenguaje="Excel"><code class="nohighlight">=SUMAR.SI.CONJUNTO(Ventas[monto];Ventas[estado];"Entregado";Ventas[region];"Valparaíso";
+    Ventas[fecha];"&gt;="&amp;FECHA(2026;10;1);Ventas[fecha];"&lt;"&amp;FECHA(2026;11;1))</code></pre>
+<p>Resultado: <span data-valor="ex_valpo_oct">$7.635.817</span>.</p>
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">4.</span> En la hoja Metas, agrega una columna <code>venta</code> con la venta entregada de esa sucursal en ese mes, y otra <code>cumplimiento</code> con el porcentaje de la meta. ¿Cuánto cumplió Concepción (sucursal 5) en octubre?</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre data-lenguaje="Excel"><code class="nohighlight">=SUMAR.SI.CONJUNTO(Ventas[monto];Ventas[sucursal_id];[@sucursal_id];Ventas[estado];"Entregado";
+    Ventas[fecha];"&gt;="&amp;[@mes];Ventas[fecha];"&lt;="&amp;FIN.MES([@mes];0))
+
+=[@venta]/[@meta_venta]</code></pre>
+<p>Concepción vendió <span data-valor="ex_conce_oct">$8.037.284</span> en octubre: <span data-valor="ex_conce_oct_pct">151,6%</span> de su meta. Da formato de porcentaje a la columna y agrega un formato condicional que pinte de rojo lo menor a 1. Es el mismo cálculo que hiciste en SQL; compáralo.</p>
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">5.</span> En la tabla Productos agrega una columna <code>margen</code> (1 − costo / precio). ¿Cuántos productos tienen margen menor a 30%?</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre data-lenguaje="Excel"><code class="nohighlight">=1-[@costo_unitario]/[@precio_lista]
+=CONTAR.SI(Productos[margen];"&lt;0,3")</code></pre>
+<p>Resultado: <span data-valor="ex_margen_bajo_30">15</span> productos, todos de Electrohogar. Ahí está la explicación del margen bajo de esa categoría que encontraste en SQL.</p>
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">6.</span> Con una sola fórmula, muestra los productos de Jardín ordenados del más caro al más barato.</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre data-lenguaje="Excel"><code class="nohighlight">=ORDENAR(FILTRAR(Productos[[nombre]:[precio_lista]];Productos[categoria]="Jardín");6;-1)</code></pre>
+<p>El primero es el Cortacésped eléctrico 1600W. Si aparece <code>#DESBORDAMIENTO!</code>, deja libres las celdas de abajo y de la derecha.</p>
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">7.</span> Agrega una columna <code>tipo_descuento</code> con SI.CONJUNTO ("Sin descuento", "Normal" hasta 10%, "Alto" sobre 10%). ¿Cuántas líneas tienen descuento alto?</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre data-lenguaje="Excel"><code class="nohighlight">=CONTAR.SI(Ventas[tipo_descuento];"Alto")</code></pre>
+<p>Resultado: <span data-valor="ex_desc_alto">1.635</span>. También sale con <code>=CONTAR.SI(Ventas[descuento];"&gt;0,1")</code>, sin columna auxiliar.</p>
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">8.</span> Crea en una hoja nueva una lista desplegable con las sucursales (Datos, Validación de datos, Lista) y, al lado, una fórmula que muestre la venta entregada de 2026 de la sucursal elegida.</p>
+<details class="solucion"><summary>Ver solución</summary>
+<p>Para el origen de la lista usa <code>=Sucursales!$B$2:$B$11</code> (la columna de nombres). Si la lista está en <code>B2</code>:</p>
+<pre data-lenguaje="Excel"><code class="nohighlight">=SUMAR.SI.CONJUNTO(Ventas[monto];Ventas[estado];"Entregado";
+    Ventas[sucursal_id];BUSCARX(B2;Sucursales[nombre];Sucursales[sucursal_id]))</code></pre>
+<p>Es un mini dashboard: el usuario elige y la fórmula responde. En el Proyecto 2 lo armas completo.</p>
+</details></div>
+
+<h2 id="documentacion">Para profundizar</h2>
+<ul>
+<li><a href="https://support.microsoft.com/es-es/office/funci%C3%B3n-buscarx-b7fd680e-6d10-43e6-84f9-88eae8bf5929">Función BUSCARX</a>, en el soporte oficial de Microsoft en español.</li>
+<li><a href="https://support.microsoft.com/es-es/office/funci%C3%B3n-sumar-si-conjunto-c9e748f5-7ea7-455d-9406-611cebce642b">Función SUMAR.SI.CONJUNTO</a>.</li>
+<li><a href="https://support.microsoft.com/es-es/office/usar-referencias-estructuradas-con-las-tablas-de-excel-f5ed2452-2337-4f71-bed3-c8ae6d2b276e">Referencias estructuradas en tablas</a>.</li>
+<li><a href="https://support.microsoft.com/es-es/office/funci%C3%B3n-filtrar-f4f7cb66-82eb-4767-8f7c-4877ad80c759">Función FILTRAR</a> y las demás matrices dinámicas.</li>
+</ul>
+
+<div class="fin-pagina"><button class="marcar" type="button">Marcar como terminada</button></div>
+<nav class="anterior-siguiente" aria-label="Páginas anterior y siguiente"></nav>
+</main>
+<footer class="pie">Guía de estudio para prácticas de informática · Los datos de práctica son ficticios.</footer>
+</body>
+</html>

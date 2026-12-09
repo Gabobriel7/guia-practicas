@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="es" data-raiz="..">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Otros temas que aparecen · Guía de prácticas</title>
+<meta name="description" content="Orientación breve sobre lo demás que aparece en los avisos de práctica: JavaScript y React, Java y .NET, metodologías ágiles, pruebas, Docker, ingeniería de datos, machine learning, SAP e inglés.">
+<link rel="icon" href="../assets/icono.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/estilo.css">
+<script>try{var t=JSON.parse(localStorage.getItem("guia-practicas:tema"));if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<script src="../assets/paginas.js" defer></script>
+<script src="../assets/guia.js" defer></script>
+</head>
+<body>
+<a class="saltar" href="#contenido">Saltar al contenido</a>
+<header class="barra">
+<button class="boton-barra menu-boton" type="button" aria-controls="menu" aria-expanded="false">Menú</button>
+<a class="marca" href="../index.html">Guía de <span>prácticas</span></a>
+<button class="boton-barra tema-boton" type="button" aria-label="Cambiar entre tema claro y oscuro">Tema</button>
+</header>
+<nav id="menu" class="menu" aria-label="Contenido de la guía"></nav>
+<main id="contenido" class="pagina">
+<p class="migas">Complementos · 6 de 6</p>
+<h1>Otros temas que aparecen</h1>
+<p class="bajada">Lo que aparece con menos frecuencia en los avisos o en caminos distintos al de datos. Para cada tema: qué es, cuánto aparece y por dónde empezar si una práctica concreta lo pide.</p>
+
+<div class="ficha">
+<div><strong>Tiempo</strong>1 hora de lectura</div>
+<div><strong>Úsala</strong>Como mapa: profundiza solo en lo que pida la práctica a la que postules</div>
+</div>
+<nav class="indice-pagina" aria-label="En esta página"></nav>
+
+<h2 id="javascript">JavaScript, React y Node.js</h2>
+<p><strong>Aparece en el 44% de los avisos de desarrollo</strong>, casi siempre junto con React, y en menor medida Node.js, Angular o Vue. JavaScript es el lenguaje de los navegadores; <strong>React</strong> es una librería para construir interfaces con componentes; <strong>Node.js</strong> permite usar JavaScript en el servidor.</p>
+<p>Si apuntas a desarrollo, es lo siguiente que deberías aprender después de esta guía. Un buen proyecto puente: una página en React que consuma la API de tu Proyecto 6 y muestre el catálogo con un buscador.</p>
+<p>Por dónde empezar: la <a href="https://developer.mozilla.org/es/docs/Web/JavaScript/Guide">guía de JavaScript de MDN</a> y el tutorial oficial de React en <a href="https://es.react.dev/learn">es.react.dev</a>, ambos en español.</p>
+
+<h2 id="java-net">Java y C# con .NET</h2>
+<p><strong>Java aparece en el 12% de los avisos de desarrollo y C# con .NET en el 9%</strong>, sobre todo en bancos, aseguradoras y empresas grandes con sistemas antiguos. Si ya programaste en Java en la universidad, ponlo en tu CV. Con la base de programación orientada a objetos, pasar de uno a otro toma pocas semanas.</p>
+<p>Por dónde empezar: <a href="https://dev.java/learn/">dev.java</a> (oficial de Java) y la <a href="https://learn.microsoft.com/es-es/dotnet/csharp/">documentación de C#</a> en Microsoft Learn.</p>
+
+<h2 id="agil">Metodologías ágiles: Scrum y Jira</h2>
+<p><strong>Aparecen en el 19% de los avisos de desarrollo.</strong> Casi todos los equipos de software trabajan así, y te van a preguntar si lo conoces:</p>
+<ul>
+<li><strong>Sprint:</strong> un periodo fijo, normalmente de dos semanas, en que el equipo se compromete a terminar ciertas tareas.</li>
+<li><strong>Backlog:</strong> la lista priorizada de todo lo que hay que hacer.</li>
+<li><strong>Historia de usuario:</strong> una tarea escrita desde quien la necesita. "Como jefe de tienda, quiero ver mi cumplimiento de meta para decidir promociones."</li>
+<li><strong>Reunión diaria (daily):</strong> 15 minutos: qué hice ayer, qué haré hoy y qué me bloquea.</li>
+<li><strong>Revisión y retrospectiva:</strong> al final del sprint se muestra lo hecho y se conversa qué mejorar.</li>
+<li><strong>Kanban:</strong> un tablero con columnas (por hacer, en curso, hecho) y un límite de tareas en curso. Jira, Trello o GitHub Projects son tableros de este tipo.</li>
+</ul>
+<p>Por dónde empezar: la <a href="https://scrumguides.org/">Guía de Scrum oficial</a>, que es corta y está en español. Organiza tus propios proyectos con un tablero de GitHub Projects y lo vas a poder contar en una entrevista.</p>
+
+<h2 id="pruebas">Pruebas de software (QA)</h2>
+<p><strong>Aparecen en el 21% de los avisos de desarrollo</strong>, y algunas prácticas son específicamente de QA. Los tipos principales: <strong>unitarias</strong> (una función sola), <strong>de integración</strong> (varias piezas juntas, como tu API con la base) y <strong>de extremo a extremo</strong> (un usuario simulado usando la aplicación). También hay pruebas manuales con casos de prueba escritos. Ya escribiste pruebas con pytest en el <a href="../proyectos/6-api-fastapi.html">Proyecto 6</a>; menciónalo.</p>
+
+<h2 id="docker">Docker</h2>
+<p><strong>Aparece en el 7% de los avisos de desarrollo.</strong> Ya lo usas para tu PostgreSQL: entiendes imágenes, contenedores, volúmenes y <code>compose.yaml</code>. El siguiente paso es escribir un <code>Dockerfile</code> para empaquetar tu propia aplicación. Guía oficial: <a href="https://docs.docker.com/get-started/">Get started de Docker</a>.</p>
+
+<h2 id="datos">Ingeniería de datos: ETL y pipelines</h2>
+<p><strong>Aparece en el 26% de los avisos de datos</strong>, en prácticas de "data engineer". Se trata de construir los procesos que mueven datos de los sistemas al almacén de análisis, de forma confiable y programada. Herramientas que se mencionan: Airflow (orquestación), dbt (transformaciones en SQL), Spark y Databricks (datos muy grandes). Tus proyectos 3 y 4 ya son pequeños procesos de este tipo: extraer, limpiar, cargar y programar.</p>
+
+<h2 id="ml">Machine learning</h2>
+<p><strong>Aparece en el 4% de los avisos</strong>, casi siempre como deseable. Es entrenar un modelo con datos históricos para predecir algo (cuánto se venderá, qué cliente se irá). Se apoya fuertemente en la estadística que repasaste. Si te interesa, el curso <a href="https://www.kaggle.com/learn/intro-to-machine-learning">Intro to Machine Learning de Kaggle</a> y la librería <a href="https://scikit-learn.org/stable/getting_started.html">scikit-learn</a> son el comienzo natural.</p>
+
+<h2 id="sap">SAP</h2>
+<p><strong>Aparece en pocos avisos, pero en empresas grandes.</strong> SAP es el sistema de gestión (ERP) que usan muchas empresas para finanzas, compras e inventario. Algunas prácticas son de soporte o desarrollo en SAP con su lenguaje, ABAP. No se aprende por adelantado: se aprende en la empresa, y lo que te piden es base de programación y SQL.</p>
+
+<h2 id="ingles">Inglés</h2>
+<p><strong>Lo nombra el 15% de los avisos</strong>, casi siempre a nivel intermedio o "técnico, para leer documentación". Lo práctico:</p>
+<ul>
+<li>Lee la documentación en inglés aunque exista en español: es donde están las versiones más actualizadas.</li>
+<li>Prepara tu presentación personal y la explicación de un proyecto en inglés, en un minuto cada una. Algunas entrevistas incluyen una pregunta en inglés.</li>
+<li>Escribe tus commits y algunos README en inglés si te sientes cómodo: también es práctica.</li>
+</ul>
+
+<h2 id="linux">Linux</h2>
+<p><strong>Aparece en el 5% de los avisos.</strong> Lo usas todos los días: instalas paquetes, administras servicios con systemd, programas tareas y trabajas en la terminal. Ponlo en tu CV con ejemplos concretos, porque muchos estudiantes no lo tienen.</p>
+
+<div class="fin-pagina"><button class="marcar" type="button">Marcar como terminada</button></div>
+<nav class="anterior-siguiente" aria-label="Páginas anterior y siguiente"></nav>
+</main>
+<footer class="pie">Guía de estudio para prácticas de informática · Los datos de práctica son ficticios.</footer>
+</body>
+</html>

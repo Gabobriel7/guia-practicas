@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="es" data-raiz="..">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proyecto 5: dashboard comercial en Power BI · Guía de prácticas</title>
+<meta name="description" content="Proyecto de portafolio: dashboard comercial de dos páginas en Power BI con modelo estrella, medidas DAX, comparación con el periodo anterior, metas y segmentaciones, con valores de control.">
+<link rel="icon" href="../assets/icono.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/estilo.css">
+<script>try{var t=JSON.parse(localStorage.getItem("guia-practicas:tema"));if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<script src="../assets/paginas.js" defer></script>
+<script src="../assets/guia.js" defer></script>
+</head>
+<body>
+<a class="saltar" href="#contenido">Saltar al contenido</a>
+<header class="barra">
+<button class="boton-barra menu-boton" type="button" aria-controls="menu" aria-expanded="false">Menú</button>
+<a class="marca" href="../index.html">Guía de <span>prácticas</span></a>
+<button class="boton-barra tema-boton" type="button" aria-label="Cambiar entre tema claro y oscuro">Tema</button>
+</header>
+<nav id="menu" class="menu" aria-label="Contenido de la guía"></nav>
+<main id="contenido" class="pagina">
+<p class="migas">Power BI · 5 de 5 · Proyecto</p>
+<h1>Proyecto 5: dashboard comercial en Power BI</h1>
+<p class="bajada">El mismo negocio que analizaste en SQL, Excel y Python, ahora como un dashboard interactivo. Es el proyecto más visual del portafolio y el que más se parece a lo que hace un practicante de datos o BI.</p>
+
+<div class="ficha">
+<div><strong>Tiempo</strong>10 horas</div>
+<div><strong>Necesitas</strong>Las cuatro páginas de Power BI</div>
+<div><strong>Demuestra</strong>Modelado, DAX, diseño de dashboards y criterio con los periodos</div>
+</div>
+<nav class="indice-pagina" aria-label="En esta página"></nav>
+
+<h2 id="encargo">El encargo</h2>
+<div class="ejercicio">
+<p><strong>De:</strong> Gerencia Comercial<br><strong>Para:</strong> practicante de BI</p>
+<p>Queremos dejar de pedir reportes por correo. Necesito un dashboard donde vea cómo vamos este año contra el anterior y contra la meta, y que pueda filtrar por región, canal y categoría. Una segunda página para los jefes de tienda, con cada sucursal y sus productos. Lo vamos a mirar en el comité de cada lunes.</p>
+</div>
+
+<h2 id="paginas">Las dos páginas</h2>
+<h3>Página 1: Resumen</h3>
+<ul>
+<li><strong>Segmentaciones:</strong> región (de Sucursales), canal y categoría.</li>
+<li><strong>Cinco tarjetas:</strong> Venta, Crecimiento %, Margen %, Cumplimiento y % online.</li>
+<li><strong>Líneas:</strong> venta por mes de este año contra el año anterior.</li>
+<li><strong>Barras:</strong> venta por categoría, con el margen % en la información sobre herramientas.</li>
+<li><strong>Columnas y línea:</strong> venta y meta por mes.</li>
+</ul>
+<h3>Página 2: Sucursales</h3>
+<ul>
+<li><strong>Matriz:</strong> una fila por sucursal con Venta, Meta, Cumplimiento (con formato condicional), Crecimiento %, Pedidos y Ticket promedio.</li>
+<li><strong>Barras:</strong> cumplimiento por sucursal, ordenado de menor a mayor.</li>
+<li><strong>Tabla:</strong> los 10 productos más vendidos. Al hacer clic en una sucursal de la matriz, la tabla se filtra.</li>
+</ul>
+
+<h2 id="control">Valores de control</h2>
+<p>Con el año 2026 elegido y el filtro <code>hasta_ultima_venta</code> activo, sin otras segmentaciones, tus tarjetas deben mostrar:</p>
+<div class="tabla"><table>
+<thead><tr><th>Medida</th><th class="num">2026</th></tr></thead>
+<tbody>
+<tr><td>Venta</td><td class="num"><span data-valor="pbi_venta_2026">$714.973.608</span></td></tr>
+<tr><td>Venta año anterior (enero a noviembre)</td><td class="num"><span data-valor="pbi_venta_aa_comparable">$625.078.512</span></td></tr>
+<tr><td>Crecimiento %</td><td class="num"><span data-valor="pbi_crec_comparable">14,4%</span></td></tr>
+<tr><td>Margen %</td><td class="num"><span data-valor="pbi_margen_2026">37,1%</span></td></tr>
+<tr><td>Meta (enero a noviembre)</td><td class="num"><span data-valor="pbi_meta_2026">$780.400.000</span></td></tr>
+<tr><td>Cumplimiento</td><td class="num"><span data-valor="pbi_cumpl_2026">91,6%</span></td></tr>
+<tr><td>% online</td><td class="num"><span data-valor="pbi_online_2026">24,8%</span></td></tr>
+<tr><td>Pedidos</td><td class="num"><span data-valor="pbi_pedidos_2026">10.233</span></td></tr>
+<tr><td>Ticket promedio</td><td class="num"><span data-valor="pbi_ticket_2026">$69.869</span></td></tr>
+</tbody></table></div>
+<p>Si el crecimiento te da <span data-valor="pbi_crec_enganoso">1,6%</span>, te falta el filtro del periodo comparable. Si la venta no coincide, revisa que la medida filtre <code>estado = "Entregado"</code>.</p>
+
+<h2 id="historia">Lo que el dashboard debe contar</h2>
+<p>Un buen dashboard responde preguntas sin que tengas que estar al lado explicándolo. Con este, un gerente debería poder ver en un minuto que:</p>
+<ol>
+<li>La venta crece <span data-valor="pbi_crec_comparable">14,4%</span>, pero no alcanza la meta (<span data-valor="pbi_cumpl_2026">91,6%</span> de cumplimiento).</li>
+<li>La mitad del crecimiento viene del canal online (51,6%) y casi un tercio de la tienda nueva de Puerto Montt; las tiendas que ya existían aportan poco.</li>
+<li>Antofagasta cae (<span data-valor="pbi_antofa_crec">-7,1%</span>) y Puerto Montt, recién abierta, está muy lejos de su meta.</li>
+<li>Electrohogar vende mucho, pero con el margen más bajo.</li>
+</ol>
+<p>Si tu dashboard no deja ver alguna de estas cuatro cosas, revisa el diseño, no los datos.</p>
+
+<h2 id="publicar">Publicarlo</h2>
+<ol class="pasos">
+<li>Crea el repositorio <code>dashboard-comercial-powerbi</code> con una carpeta <code>imagenes/</code>.</li>
+<li>Agrega capturas de las dos páginas, de la vista de modelo y, si puedes, un GIF de un filtro en acción.</li>
+<li>En el README: el encargo en una línea, las capturas, las cuatro conclusiones, el modelo (qué tablas y relaciones) y las medidas DAX en un bloque de código.</li>
+<li>Explica la trampa del periodo comparable y cómo la resolviste. Muestra criterio, y es poco común en un portafolio de estudiante.</li>
+</ol>
+
+<h2 id="calidad">Revisión antes de publicar</h2>
+<ul class="lista-check">
+<li><input type="checkbox" id="p5-c1" data-check="p5-c1"><label for="p5-c1">Las nueve medidas de control coinciden.</label></li>
+<li><input type="checkbox" id="p5-c2" data-check="p5-c2"><label for="p5-c2">Siete relaciones de muchos a uno, con filtro en una sola dirección.</label></li>
+<li><input type="checkbox" id="p5-c3" data-check="p5-c3"><label for="p5-c3">El calendario está marcado como tabla de fechas y los meses están en orden.</label></li>
+<li><input type="checkbox" id="p5-c4" data-check="p5-c4"><label for="p5-c4">Todas las métricas son medidas explícitas, con formato.</label></li>
+<li><input type="checkbox" id="p5-c5" data-check="p5-c5"><label for="p5-c5">Las cuatro conclusiones se ven sin explicación.</label></li>
+<li><input type="checkbox" id="p5-c6" data-check="p5-c6"><label for="p5-c6">El README incluye capturas, el modelo y las medidas.</label></li>
+</ul>
+
+<h2 id="entrevista">Cómo contarlo en una entrevista</h2>
+<blockquote class="nota"><p>"Construí un dashboard comercial en Power BI con un modelo estrella de dos tablas de hechos, ventas y metas, que comparten las dimensiones de sucursal y calendario. Escribí las medidas en DAX, incluidas comparaciones con el año anterior usando inteligencia de tiempo. Un detalle importante: como el año en curso no estaba completo, el crecimiento salía de 1,6% en vez de 14,4%, porque se comparaba contra un año anterior completo. Lo resolví limitando el calendario hasta la última fecha con ventas. Validé cada medida contra los mismos cálculos hechos en SQL."</p></blockquote>
+<p>Esa historia de la trampa del periodo es tu mejor carta: demuestra que no solo sabes usar la herramienta, sino que revisas si los números tienen sentido.</p>
+
+<div class="fin-pagina"><button class="marcar" type="button">Marcar como terminada</button></div>
+<nav class="anterior-siguiente" aria-label="Páginas anterior y siguiente"></nav>
+</main>
+<footer class="pie">Guía de estudio para prácticas de informática · Los datos de práctica son ficticios.</footer>
+</body>
+</html>

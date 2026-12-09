@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="es" data-raiz="..">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Usar IA con criterio · Guía de prácticas</title>
+<meta name="description" content="Qué piden los avisos cuando mencionan IA, los conceptos que tienes que entender (modelo de lenguaje, contexto, RAG, agentes, MCP), cómo usarla para aprender y trabajar sin que piense por ti, y cómo verificar lo que produce.">
+<link rel="icon" href="../assets/icono.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/estilo.css">
+<script>try{var t=JSON.parse(localStorage.getItem("guia-practicas:tema"));if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<script src="../assets/paginas.js" defer></script>
+<script src="../assets/guia.js" defer></script>
+</head>
+<body>
+<a class="saltar" href="#contenido">Saltar al contenido</a>
+<header class="barra">
+<button class="boton-barra menu-boton" type="button" aria-controls="menu" aria-expanded="false">Menú</button>
+<a class="marca" href="../index.html">Guía de <span>prácticas</span></a>
+<button class="boton-barra tema-boton" type="button" aria-label="Cambiar entre tema claro y oscuro">Tema</button>
+</header>
+<nav id="menu" class="menu" aria-label="Contenido de la guía"></nav>
+<main id="contenido" class="pagina">
+<p class="migas">Complementos · 1 de 6</p>
+<h1>Usar IA con criterio</h1>
+<p class="bajada">La IA aparece en el 32% de los avisos de práctica y en el 46% de los de desarrollo. No piden que sepas construir modelos: piden que sepas usarla bien, y eso incluye saber cuándo se equivoca.</p>
+
+<div class="ficha">
+<div><strong>Tiempo</strong>2 a 3 horas</div>
+<div><strong>Necesitas</strong>Acceso a algún asistente de IA</div>
+<div><strong>Al terminar sabrás</strong>Usar IA para aprender y trabajar más rápido, sin perder control de lo que entregas</div>
+</div>
+<nav class="indice-pagina" aria-label="En esta página"></nav>
+
+<h2 id="que-piden">Qué piden exactamente</h2>
+<p>Así aparece la IA en los avisos reales de la investigación:</p>
+<ul>
+<li>"Inteligencia artificial generativa y herramientas de IA aplicadas al trabajo, como Microsoft Copilot, GitHub Copilot, ChatGPT u otras similares".</li>
+<li>"Familiaridad con herramientas de IA como ChatGPT, Copilot o Claude".</li>
+<li>"Programar con IA como parte de tu día a día" y "capacidad para usar herramientas de IA y validar código generado".</li>
+<li>"Interés en agentes de IA y creación de prototipos".</li>
+<li>Y en un aviso de datos más técnico: "habilitar las APIs para su uso por agentes de IA (tool calling, MCP, RAG)".</li>
+</ul>
+<p>La mayoría pide lo primero: usar asistentes con criterio. Algunas prácticas de desarrollo piden entender cómo se integra la IA en sistemas. Esta página cubre las dos cosas a nivel de conceptos.</p>
+
+<h2 id="conceptos">Los conceptos, en simple</h2>
+<div class="tabla"><table>
+<thead><tr><th>Término</th><th>Qué es</th></tr></thead>
+<tbody>
+<tr><td>Modelo de lenguaje (LLM)</td><td>Un programa entrenado con enormes cantidades de texto que genera texto continuando lo que le das. No busca en una base de datos de verdades: produce la respuesta más plausible. Por eso puede sonar seguro y estar equivocado.</td></tr>
+<tr><td>Prompt</td><td>Lo que le escribes: la instrucción, el contexto y los datos.</td></tr>
+<tr><td>Contexto</td><td>Todo lo que el modelo "ve" en una conversación. Tiene un límite; lo que no está en el contexto, el modelo no lo sabe (tu esquema de base de datos, por ejemplo).</td></tr>
+<tr><td>Alucinación</td><td>Cuando el modelo inventa algo con total seguridad: una función que no existe, una columna que tu tabla no tiene, una cita falsa.</td></tr>
+<tr><td>Token</td><td>El trozo de texto con que trabaja el modelo, más o menos una sílaba o una palabra corta. Los límites y los costos se miden en tokens.</td></tr>
+<tr><td>API de un modelo</td><td>La forma de usar un modelo desde tu código, en vez de un chat. Es una API como las de la <a href="apis.html">página anterior</a>.</td></tr>
+<tr><td>Tool calling</td><td>El modelo no ejecuta nada; pide que tu programa ejecute una función (por ejemplo, "consultar_ventas(mes)") y le devuelva el resultado.</td></tr>
+<tr><td>RAG</td><td>Buscar primero los documentos relevantes (manuales, políticas) y dárselos al modelo junto con la pregunta, para que responda con información de tu empresa y no de memoria.</td></tr>
+<tr><td>Agente</td><td>Un modelo que trabaja en un ciclo: decide un paso, usa una herramienta, mira el resultado y decide el siguiente, hasta cumplir un objetivo.</td></tr>
+<tr><td>MCP</td><td>Model Context Protocol: un estándar abierto para conectar asistentes de IA con herramientas y fuentes de datos, de modo que una misma conexión sirva para distintos asistentes.</td></tr>
+</tbody></table></div>
+<p>Con estos conceptos puedes leer un aviso técnico o seguir una conversación en una entrevista. La API que construiste en el <a href="../proyectos/6-api-fastapi.html">Proyecto 6</a> es justamente el tipo de cosa que un agente usaría como herramienta.</p>
+
+<h2 id="aprender">Usarla para aprender, no para saltarte el aprendizaje</h2>
+<p>La IA puede acelerar mucho tu estudio o dejarte sin aprender nada, según cómo la uses. Lo que funciona:</p>
+<ol>
+<li><strong>Intenta primero.</strong> Dale 15 o 20 minutos a cada ejercicio antes de preguntar. El esfuerzo de no saber es justamente lo que te hace aprender.</li>
+<li><strong>Pide pistas, no soluciones:</strong> "No me des la consulta. ¿Qué concepto de SQL necesito para quedarme con los 3 primeros de cada grupo?".</li>
+<li><strong>Pide explicaciones de lo que ya funciona:</strong> "Explícame línea por línea por qué esta medida DAX da otro resultado al filtrar por año".</li>
+<li><strong>Pide que te pregunten:</strong> "Hazme 5 preguntas de entrevista sobre JOIN y corrígeme". Es una forma excelente de preparar entrevistas.</li>
+<li><strong>Reescribe con tus palabras</strong> lo que aprendiste, en tus apuntes. Si no puedes explicarlo sin mirar, no lo aprendiste todavía.</li>
+</ol>
+
+<h2 id="trabajar">Usarla para trabajar</h2>
+<h3>Un buen pedido tiene cinco partes</h3>
+<pre><code class="language-plaintext">Contexto:   Tengo una tabla PostgreSQL ventas_detalle(pedido_id, fecha date,
+            categoria text, producto text, monto numeric, estado text).
+Tarea:      Necesito los 3 productos con más venta de cada categoría en 2026,
+            contando solo estado = 'Entregado'.
+Formato:    Una sola consulta SQL, con un comentario por paso.
+Límites:    Solo PostgreSQL estándar; no uses funciones de otros motores.
+Ejemplo:    El resultado debe tener las columnas categoria, puesto, producto, venta.</code></pre>
+<p>La diferencia con "dame el top 3 por categoría" es enorme: el modelo no conoce tu tabla ni tus reglas de negocio hasta que se las das.</p>
+<h3>Verifica siempre</h3>
+<p>Todo lo que genera la IA es un borrador hasta que lo compruebas:</p>
+<ul>
+<li><strong>Ejecútalo.</strong> Un código que no corriste no está terminado.</li>
+<li><strong>Compara con un número conocido.</strong> Para eso esta guía tiene números de control: si la consulta generada no da lo mismo, algo está mal.</li>
+<li><strong>Pruébalo con casos pequeños</strong> donde sepas la respuesta de memoria, como las tablas de juguete de la página de JOIN.</li>
+<li><strong>Léelo entero.</strong> Si hay una línea que no entiendes, pregunta qué hace antes de entregarlo. Tú respondes por lo que entregas, no la herramienta.</li>
+</ul>
+<h3>Errores típicos de la IA en datos</h3>
+<div class="tabla"><table>
+<thead><tr><th>Error</th><th>Cómo detectarlo</th></tr></thead>
+<tbody>
+<tr><td>Inventa columnas o funciones</td><td>El código falla al correr, o usa nombres que tu tabla no tiene.</td></tr>
+<tr><td>Mezcla dialectos de SQL</td><td><code>TOP 10</code> (SQL Server) en PostgreSQL, o <code>DATE_TRUNC</code> con los argumentos al revés (así es en BigQuery).</td></tr>
+<tr><td>Fórmulas de Excel en inglés o con comas</td><td>Excel en español da <code>#¿NOMBRE?</code>.</td></tr>
+<tr><td>DAX que funciona pero calcula otra cosa</td><td>Compara con el mismo cálculo en SQL o Excel.</td></tr>
+<tr><td>Cuenta líneas en vez de pedidos, o promedia promedios</td><td>Revisa la definición de cada métrica antes de confiar en el número.</td></tr>
+</tbody></table></div>
+
+<h2 id="privacidad">Datos de la empresa: cuidado</h2>
+<aside class="mal"><strong>La regla más importante de esta página</strong>No pegues datos de la empresa en un asistente que la empresa no haya autorizado: nombres de clientes, RUT, ventas, código interno, contraseñas o documentos internos. Lo que escribes puede quedar guardado fuera de la empresa. Pregunta el primer día qué herramientas están permitidas; muchas empresas tienen versiones corporativas (por ejemplo, Copilot con la cuenta de la empresa) que sí puedes usar.</aside>
+<p>Si necesitas ayuda con datos sensibles, describe la estructura (nombres de columnas y tipos) e inventa dos o tres filas de ejemplo. Casi siempre basta.</p>
+
+<h2 id="herramientas">Herramientas</h2>
+<ul>
+<li><strong>Asistentes de chat</strong> (ChatGPT, Claude, Gemini, Copilot): para explicar, planificar, escribir borradores y revisar.</li>
+<li><strong>Asistentes en el editor</strong> (GitHub Copilot en VS Code): sugieren código mientras escribes. Con la verificación de estudiante de <a href="https://education.github.com/pack">GitHub Education</a> tienes acceso gratis a GitHub Copilot.</li>
+<li><strong>IA dentro de las herramientas de oficina</strong> (Copilot en Excel o Power BI): en empresas que lo tienen contratado.</li>
+</ul>
+<p>Las herramientas y sus nombres cambian rápido. Lo que dura es el método: dar contexto, pedir algo concreto y verificar.</p>
+
+<h2 id="entrevista">Cómo hablar de IA en una entrevista</h2>
+<p>Si te preguntan si usas IA, la respuesta que funciona es concreta y muestra criterio:</p>
+<blockquote class="nota"><p>"Sí, la uso todos los días. Para aprender, le pido que me explique conceptos o que me haga preguntas. Para programar, me ayuda con borradores de consultas o funciones, pero siempre las ejecuto y las comparo con resultados que conozco. Por ejemplo, en mi proyecto de Power BI, una medida que me propuso daba un crecimiento de 1,6%, y al compararla con SQL me di cuenta de que estaba comparando contra un año completo. Y nunca pego datos de la empresa en herramientas que no estén autorizadas."</p></blockquote>
+
+<h2 id="ejercicios">Ejercicios</h2>
+<div class="ejercicio">
+<p><span class="num-ej">1.</span> Pídele a una IA la consulta del top 3 de productos por categoría usando la plantilla de cinco partes. Ejecútala y compárala con la de la <a href="../sql/5-subconsultas-y-ventanas.html#ventanas">página de funciones de ventana</a>. ¿Da lo mismo? Si no, ¿quién tiene razón y por qué?</p>
+</div>
+<div class="ejercicio">
+<p><span class="num-ej">2.</span> Pídele que te explique, línea por línea, la medida <code>Crecimiento %</code> de la página de DAX. Después cierra la conversación y explícala tú por escrito en tus apuntes.</p>
+</div>
+<div class="ejercicio">
+<p><span class="num-ej">3.</span> Pídele que actúe como entrevistador de una práctica de datos y te haga 5 preguntas de SQL, una a la vez, corrigiendo tus respuestas.</p>
+</div>
+<div class="ejercicio">
+<p><span class="num-ej">4.</span> Dale el README de tu Proyecto 1 y pídele que lo critique como si fuera un reclutador con dos minutos. Decide tú qué sugerencias aplicar.</p>
+</div>
+
+<h2 id="documentacion">Para profundizar</h2>
+<ul>
+<li><a href="https://docs.github.com/es/copilot">Documentación de GitHub Copilot</a>, en español.</li>
+<li><a href="https://modelcontextprotocol.io/">Model Context Protocol</a>, el sitio oficial del estándar (en inglés).</li>
+<li><a href="https://learn.microsoft.com/es-es/training/paths/introduction-generative-ai/">Introducción a las aplicaciones y agentes de IA</a>, ruta gratuita de Microsoft Learn.</li>
+</ul>
+
+<div class="fin-pagina"><button class="marcar" type="button">Marcar como terminada</button></div>
+<nav class="anterior-siguiente" aria-label="Páginas anterior y siguiente"></nav>
+</main>
+<footer class="pie">Guía de estudio para prácticas de informática · Los datos de práctica son ficticios.</footer>
+</body>
+</html>

@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="es" data-raiz="..">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entorno y repaso de Python · Guía de prácticas</title>
+<meta name="description" content="Entornos virtuales con fish, scripts y notebooks, estructura de un proyecto de datos y repaso de lo que más se usa al trabajar con datos en Python: diccionarios, comprensiones, f-strings, pathlib y funciones.">
+<link rel="icon" href="../assets/icono.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/estilo.css">
+<script>try{var t=JSON.parse(localStorage.getItem("guia-practicas:tema"));if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" defer></script>
+<script src="../assets/paginas.js" defer></script>
+<script src="../assets/guia.js" defer></script>
+</head>
+<body>
+<a class="saltar" href="#contenido">Saltar al contenido</a>
+<header class="barra">
+<button class="boton-barra menu-boton" type="button" aria-controls="menu" aria-expanded="false">Menú</button>
+<a class="marca" href="../index.html">Guía de <span>prácticas</span></a>
+<button class="boton-barra tema-boton" type="button" aria-label="Cambiar entre tema claro y oscuro">Tema</button>
+</header>
+<nav id="menu" class="menu" aria-label="Contenido de la guía"></nav>
+<main id="contenido" class="pagina">
+<p class="migas">Python para datos · 1 de 5</p>
+<h1>Entorno y repaso de Python</h1>
+<p class="bajada">Ya programaste en Python. Esta página ordena el entorno de trabajo y repasa lo que más se usa con datos, para que pandas te resulte natural en la página siguiente.</p>
+
+<div class="ficha">
+<div><strong>Tiempo</strong>3 horas</div>
+<div><strong>Necesitas</strong>El entorno de <a href="../inicio/preparar-equipo.html#python">Preparar tu computador</a></div>
+<div><strong>Al terminar sabrás</strong>Armar un proyecto de datos ordenado y reproducible</div>
+</div>
+<nav class="indice-pagina" aria-label="En esta página"></nav>
+
+<h2 id="por-que">Por qué Python</h2>
+<p>Python aparece en el 31% de los avisos de práctica, en el 54% de los de datos y en el 39% de los de desarrollo. En datos se usa para limpiar, analizar y automatizar lo que en Excel sería manual. Y como ya lo manejas, es la herramienta donde más rápido puedes mostrar resultados.</p>
+
+<h2 id="proyecto">Estructura de un proyecto de datos</h2>
+<pre><code class="language-plaintext">mi-proyecto/
+├── .venv/              entorno virtual (no se sube a GitHub)
+├── datos/
+│   ├── crudos/         los archivos tal como llegaron: nunca se modifican
+│   └── procesados/     lo que generan tus scripts
+├── notebooks/          exploración (01_exploracion.ipynb, ...)
+├── src/                código reutilizable (funciones)
+├── salidas/            reportes, gráficos, Excel generados
+├── requirements.txt
+├── .gitignore
+└── README.md</code></pre>
+<p>La regla que más importa: <strong>los datos crudos no se tocan</strong>. Todo cambio lo hace un script, así cualquiera puede repetir tu trabajo desde cero y llegar al mismo resultado. Eso se llama reproducibilidad, y es lo que distingue un análisis serio de una planilla que solo tú entiendes.</p>
+
+<h2 id="venv">Entorno virtual: repaso rápido</h2>
+<pre><code class="language-bash">cd ~/Proyectos/mi-proyecto
+python -m venv .venv
+source .venv/bin/activate.fish     # en fish; en bash: source .venv/bin/activate
+pip install pandas matplotlib openpyxl
+pip freeze &gt; requirements.txt</code></pre>
+<p>Por qué existe: cada proyecto necesita versiones distintas de librerías, y el Python del sistema lo usa el propio sistema operativo. El entorno virtual es una carpeta con su propio Python y sus propias librerías, aislada del resto. Si algo se rompe, borras <code>.venv</code> y lo recreas desde <code>requirements.txt</code>.</p>
+<aside class="nota"><strong>Una alternativa más rápida: uv</strong><code>uv</code> (está en los repositorios: <code>sudo pacman -S uv</code>) hace lo mismo que venv y pip, pero mucho más rápido: <code>uv venv</code>, <code>uv pip install pandas</code>. Se está volviendo común; con venv y pip igual estás cubierto, porque son el estándar.</aside>
+
+<h2 id="script-notebook">Script o notebook</h2>
+<div class="dos-columnas">
+<div class="ejercicio"><p><strong>Notebook (.ipynb)</strong></p><p>Para explorar: ejecutas de a una celda y ves cada resultado. Ideal para entender datos nuevos y para mostrar un análisis con texto y gráficos intercalados.</p></div>
+<div class="ejercicio"><p><strong>Script (.py)</strong></p><p>Para lo que se repite: un proceso que se corre todos los meses, se programa o lo usa otra persona. Se ejecuta completo con <code>python script.py</code>.</p></div>
+</div>
+<p>El flujo normal: exploras en un notebook y, cuando sabes qué hacer, pasas lo útil a funciones en un script. Los ejemplos de esta guía se pueden pegar en cualquiera de los dos. En un notebook, la última línea de una celda se muestra sola; en un script necesitas <code>print()</code>.</p>
+<aside class="ojo"><strong>Desde dónde se ejecutan los ejemplos</strong>Los ejemplos leen archivos como <code>datos/tienda/productos.csv</code>. Funcionan si trabajas dentro de la carpeta de la guía, o si copias la carpeta <code>datos</code> a tu proyecto. Si aparece <code>FileNotFoundError</code>, revisa en qué carpeta estás con <code>import os; os.getcwd()</code>.</aside>
+
+<h2 id="repaso">Repaso: lo que más se usa con datos</h2>
+<h3>Leer un archivo sin pandas</h3>
+<p>Para entender qué hace pandas por ti, mira primero cómo se lee un CSV con la librería estándar. <code>pathlib</code> maneja rutas sin preocuparse de las barras de cada sistema operativo, y <code>csv.DictReader</code> entrega cada fila como un diccionario:</p>
+<pre><code class="language-python" data-ejecutar>import csv
+from pathlib import Path
+
+ruta = Path("datos") / "tienda" / "productos.csv"
+with open(ruta, encoding="utf-8") as archivo:
+    productos = list(csv.DictReader(archivo))
+
+print(len(productos), "productos")
+print(productos[0])</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">111 productos
+{&#x27;producto_id&#x27;: &#x27;1&#x27;, &#x27;sku&#x27;: &#x27;HER-ELE-001&#x27;, &#x27;nombre&#x27;: &#x27;Taladro percutor 650W&#x27;, &#x27;categoria&#x27;: &#x27;Herramientas&#x27;, &#x27;subcategoria&#x27;: &#x27;Eléctricas&#x27;, &#x27;marca&#x27;: &#x27;Kaltor&#x27;, &#x27;costo_unitario&#x27;: &#x27;23280&#x27;, &#x27;precio_lista&#x27;: &#x27;39990&#x27;, &#x27;activo&#x27;: &#x27;true&#x27;}</code></pre><!--/resultado-->
+<p>Fíjate que todo viene como texto: <code>'39990'</code> entre comillas. El CSV no guarda tipos; convertirlos es tu trabajo. pandas intenta adivinarlos.</p>
+<h3>Diccionarios para contar y agrupar</h3>
+<p>Un diccionario es la estructura detrás de cualquier agrupación: clave → acumulado. <strong>Repaso de Estructuras de Datos:</strong> es una tabla hash, así que buscar o actualizar una clave cuesta O(1) en promedio, sin importar cuántas claves haya.</p>
+<pre><code class="language-python" data-ejecutar>por_categoria = {}
+for p in productos:
+    por_categoria[p["categoria"]] = por_categoria.get(p["categoria"], 0) + 1
+
+por_categoria</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">{&#x27;Herramientas&#x27;: 22, &#x27;Pinturas&#x27;: 14, &#x27;Gasfitería&#x27;: 15, &#x27;Electricidad&#x27;: 16, &#x27;Jardín&#x27;: 14, &#x27;Hogar&#x27;: 12, &#x27;Electrohogar&#x27;: 18}</code></pre><!--/resultado-->
+<h3>Comprensiones</h3>
+<p>Una forma compacta de construir listas y diccionarios a partir de otros. Se leen como "esto, para cada elemento de aquello, si se cumple tal cosa":</p>
+<pre><code class="language-python" data-ejecutar>caros = [p["nombre"] for p in productos if int(p["precio_lista"]) &gt; 100000]
+precio_por_sku = {p["sku"]: int(p["precio_lista"]) for p in productos}
+
+print(caros)
+print(precio_por_sku["HER-ELE-001"])</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">[&#x27;Cortacésped eléctrico 1600W&#x27;, &#x27;Aspiradora robot&#x27;, &#x27;Termo eléctrico 80 L&#x27;]
+39990</code></pre><!--/resultado-->
+<h3>f-strings con formato</h3>
+<p>Dentro de <code>{}</code>, después de los dos puntos va el formato: <code>,</code> separa miles, <code>.1f</code> deja un decimal y <code>.1%</code> muestra como porcentaje. En Chile el separador de miles es el punto, así que se reemplaza al final:</p>
+<pre><code class="language-python" data-ejecutar>venta = 714973608.4
+margen = 0.371
+
+print(f"Venta: ${venta:,.0f}".replace(",", "."))
+print(f"Margen: {margen:.1%}")
+print(f"{'Categoría':&lt;15}{'Productos':&gt;10}")</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">Venta: $714.973.608
+Margen: 37.1%
+Categoría       Productos</code></pre><!--/resultado-->
+<p><code>&lt;15</code> alinea a la izquierda en 15 caracteres y <code>&gt;10</code> a la derecha en 10. Sirve para imprimir tablas legibles en la terminal.</p>
+<h3>Funciones bien documentadas</h3>
+<p>En esta guía las funciones llevan un bloque de documentación con lo que reciben, lo que devuelven y qué hacen. Escribirlo te obliga a tener claro qué hace la función antes de programarla:</p>
+<pre><code class="language-python" data-ejecutar>def formatear_pesos(valor):
+    """
+    Inputs: valor (número) en pesos.
+    Return: texto como $1.234.567.
+    Qué hace: redondea al peso y usa punto como separador de miles.
+    """
+    return f"${valor:,.0f}".replace(",", ".")
+
+
+def margen_porcentual(precio, costo):
+    """
+    Inputs: precio y costo (números), con precio mayor que cero.
+    Return: el margen como proporción (0.35 significa 35%).
+    Qué hace: calcula cuánto del precio queda después de pagar el costo.
+    """
+    return (precio - costo) / precio
+
+
+taladro = productos[0]
+print(taladro["nombre"], formatear_pesos(int(taladro["precio_lista"])))
+print(f"Margen: {margen_porcentual(int(taladro['precio_lista']), int(taladro['costo_unitario'])):.1%}")</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">Taladro percutor 650W $39.990
+Margen: 41.8%</code></pre><!--/resultado-->
+<h3>Errores esperables: try y except</h3>
+<p>Con datos reales, algunas conversiones fallan. En vez de que el programa se caiga en la fila 40.000, se captura el error y se decide qué hacer:</p>
+<pre><code class="language-python" data-ejecutar>def a_entero(texto):
+    """
+    Inputs: texto (str) que debería ser un número, como "12990" o "$12.990".
+    Return: el número entero, o None si no se puede convertir.
+    Qué hace: quita el signo peso y los puntos de miles antes de convertir.
+    """
+    try:
+        return int(texto.replace("$", "").replace(".", ""))
+    except ValueError:
+        return None
+
+
+[a_entero(x) for x in ["12990", "$12.990", "12.990", "sin precio", ""]]</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">[12990, 12990, 12990, None, None]</code></pre><!--/resultado-->
+
+<h3>El patrón de un script</h3>
+<pre><code class="language-python">def main():
+    """
+    Inputs: ninguno.
+    Return: None.
+    Qué hace: punto de entrada; llama a las demás funciones en orden.
+    """
+    ...
+
+
+if __name__ == "__main__":
+    main()</code></pre>
+<p>El <code>if</code> final hace que <code>main()</code> se ejecute solo cuando corres el archivo directamente, no cuando otro archivo lo importa para usar sus funciones. Lo vas a ver en todos los proyectos.</p>
+
+<h2 id="ejercicios">Ejercicios</h2>
+<div class="ejercicio">
+<p><span class="num-ej">1.</span> Con <code>csv</code> y un diccionario, calcula el precio promedio de los productos de cada categoría y muéstralo con formato de pesos, de mayor a menor.</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-python" data-ejecutar>suma, cantidad = {}, {}
+for p in productos:
+    cat = p["categoria"]
+    suma[cat] = suma.get(cat, 0) + int(p["precio_lista"])
+    cantidad[cat] = cantidad.get(cat, 0) + 1
+
+promedios = {cat: suma[cat] / cantidad[cat] for cat in suma}
+for cat, promedio in sorted(promedios.items(), key=lambda par: par[1], reverse=True):
+    print(f"{cat:&lt;14}{formatear_pesos(promedio):&gt;12}")</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">Electrohogar       $56.768
+Herramientas       $26.481
+Gasfitería         $22.563
+Jardín             $21.776
+Electricidad       $18.615
+Hogar              $18.157
+Pinturas           $15.261</code></pre><!--/resultado-->
+<p>Compáralo con la consulta de la página "Agrupar" de SQL: es el mismo cálculo. En la página siguiente lo harás en una línea con pandas.</p>
+</details></div>
+<div class="ejercicio">
+<p><span class="num-ej">2.</span> Escribe una función documentada que reciba un nombre de producto con espacios de más ("&nbsp;&nbsp;Pintura&nbsp;&nbsp;látex&nbsp;") y lo devuelva limpio ("Pintura látex").</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-python" data-ejecutar>def limpiar_espacios(texto):
+    """
+    Inputs: texto (str).
+    Return: el texto sin espacios al inicio ni al final, y con uno solo entre palabras.
+    Qué hace: split() sin argumentos separa por cualquier cantidad de espacios.
+    """
+    return " ".join(texto.split())
+
+
+limpiar_espacios("  Pintura  látex ")</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">&#x27;Pintura látex&#x27;</code></pre><!--/resultado-->
+</details></div>
+
+<h2 id="documentacion">Para profundizar</h2>
+<ul>
+<li><a href="https://docs.python.org/es/3/tutorial/">Tutorial oficial de Python</a>, en español.</li>
+<li><a href="https://docs.python.org/es/3/library/venv.html">venv</a> y <a href="https://docs.python.org/es/3/library/pathlib.html">pathlib</a>, en la documentación oficial.</li>
+<li><a href="https://code.visualstudio.com/docs/datascience/jupyter-notebooks">Notebooks de Jupyter en VS Code</a>.</li>
+<li><a href="https://docs.astral.sh/uv/">Documentación de uv</a>.</li>
+</ul>
+
+<div class="fin-pagina"><button class="marcar" type="button">Marcar como terminada</button></div>
+<nav class="anterior-siguiente" aria-label="Páginas anterior y siguiente"></nav>
+</main>
+<footer class="pie">Guía de estudio para prácticas de informática · Los datos de práctica son ficticios.</footer>
+</body>
+</html>

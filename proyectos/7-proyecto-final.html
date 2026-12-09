@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="es" data-raiz="..">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proyecto 7: proyecto final con datos reales · Guía de prácticas</title>
+<meta name="description" content="Proyecto final de portafolio con datos abiertos de Chile: elegir una pregunta, extraer, limpiar, cargar a PostgreSQL, analizar, visualizar y documentar, con tres ideas guiadas y una pauta de evaluación.">
+<link rel="icon" href="../assets/icono.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/estilo.css">
+<script>try{var t=JSON.parse(localStorage.getItem("guia-practicas:tema"));if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" defer></script>
+<script src="../assets/paginas.js" defer></script>
+<script src="../assets/guia.js" defer></script>
+</head>
+<body>
+<a class="saltar" href="#contenido">Saltar al contenido</a>
+<header class="barra">
+<button class="boton-barra menu-boton" type="button" aria-controls="menu" aria-expanded="false">Menú</button>
+<a class="marca" href="../index.html">Guía de <span>prácticas</span></a>
+<button class="boton-barra tema-boton" type="button" aria-label="Cambiar entre tema claro y oscuro">Tema</button>
+</header>
+<nav id="menu" class="menu" aria-label="Contenido de la guía"></nav>
+<main id="contenido" class="pagina">
+<p class="migas">Cierre · 1 de 4 · Proyecto</p>
+<h1>Proyecto 7: proyecto final con datos reales</h1>
+<p class="bajada">Todos los proyectos anteriores usan datos ficticios preparados para aprender. Este usa datos reales de Chile, sin números de control: tú decides la pregunta, el método y las conclusiones. Es el proyecto que más vas a mostrar en las entrevistas.</p>
+
+<div class="ficha">
+<div><strong>Tiempo</strong>25 a 35 horas, de marzo a julio</div>
+<div><strong>Necesitas</strong>Haber hecho los proyectos 1 a 5</div>
+<div><strong>Demuestra</strong>Todo junto, y sobre todo criterio propio</div>
+</div>
+<nav class="indice-pagina" aria-label="En esta página"></nav>
+
+<h2 id="por-que">Por qué un proyecto con datos reales</h2>
+<p>Algunos avisos piden un "proyecto demostrable de análisis de datos, académico o personal". Uno hecho con datos reales y una pregunta propia pesa más que cualquier ejercicio guiado, por tres razones: los datos reales vienen con problemas que nadie preparó, la pregunta la elegiste tú y las conclusiones se pueden discutir. En una entrevista, eso se convierte en conversación.</p>
+
+<h2 id="recorrido">El recorrido completo</h2>
+<ol class="flujo">
+<li>Pregunta</li>
+<li>Datos y licencia</li>
+<li>Extracción con un script</li>
+<li>Limpieza con pandas</li>
+<li>Carga a PostgreSQL</li>
+<li>Análisis en SQL</li>
+<li>Visualización</li>
+<li>Informe y publicación</li>
+</ol>
+<p>Cada paso usa algo de un proyecto anterior. La diferencia es que ahora tú decides cómo encadenarlos.</p>
+
+<h2 id="ideas">Tres ideas, de más guiada a más libre</h2>
+<h3>Idea A: indicadores económicos (la más simple para empezar)</h3>
+<p><strong>Pregunta:</strong> ¿cómo han evolucionado la UF, el dólar y la UTM en los últimos diez años, y cuánto se ha encarecido la vida en pesos?</p>
+<ul>
+<li><strong>Datos:</strong> la API de <a href="https://mindicador.cl/">mindicador.cl</a>, que ya usaste en <a href="../complementos/apis.html">APIs y JSON</a>. Un año por petición.</li>
+<li><strong>Extracción:</strong> un script con la función <code>descargar_indicador(codigo, anio)</code> que recorra los años y guarde un CSV por indicador, sin volver a descargar lo que ya tiene.</li>
+<li><strong>Base de datos:</strong> una tabla <code>indicadores(codigo, fecha, valor)</code> con clave primaria compuesta (<code>codigo</code>, <code>fecha</code>), cargada con <code>to_sql</code> o con <code>ON CONFLICT DO NOTHING</code> para poder correr la carga varias veces.</li>
+<li><strong>Análisis:</strong> variación anual con <code>lag</code>, el mes de mayor alza de cada año, promedios móviles, y la correlación entre el dólar y la UF.</li>
+<li><strong>Para ir más allá:</strong> automatiza la actualización mensual con un temporizador de systemd, como en el Proyecto 4.</li>
+</ul>
+<h3>Idea B: matrícula en educación superior (la más interesante)</h3>
+<p><strong>Pregunta:</strong> ¿cómo ha cambiado la matrícula en carreras de tecnología en Chile? ¿Crece? ¿En qué regiones? ¿Cuántas mujeres estudian informática y cómo ha variado?</p>
+<ul>
+<li><strong>Datos:</strong> la <a href="https://datosabiertos.mineduc.cl/matricula-en-educacion-superior/">base de matrícula en educación superior</a> del Mineduc, también publicada en <a href="https://datos.gob.cl/dataset/matricula-en-educacion-superior">datos.gob.cl</a>. Se publican por año y su licencia es Creative Commons no comercial: puedes usarla en un portafolio citando la fuente.</li>
+<li><strong>Desafío real:</strong> antes de descargar, lee la descripción de variables que acompaña a los datos para saber qué representa cada fila y cada columna, y revisa si los nombres cambian entre años. Si los archivos son pesados, léelos en partes (el parámetro <code>chunksize</code> de <code>read_csv</code>) y quédate solo con las columnas que necesitas.</li>
+<li><strong>Análisis:</strong> matrícula por año en carreras del área de tecnología, la proporción de mujeres, la distribución por región y por tipo de institución.</li>
+<li><strong>Cuidado con la privacidad:</strong> aunque los datos sean anónimos, nunca publiques filas individuales; publica solo tablas agregadas.</li>
+</ul>
+<h3>Idea C: tu propia pregunta</h3>
+<p>Explora <a href="https://datos.gob.cl/">datos.gob.cl</a>, el <a href="https://www.ine.gob.cl/">INE</a>, los conjuntos públicos de BigQuery o <a href="https://www.kaggle.com/datasets">Kaggle</a>. Un buen conjunto de datos para este proyecto:</p>
+<ul>
+<li>Responde una pregunta que te interese de verdad: lo vas a defender en entrevistas.</li>
+<li>Tiene una licencia que permite usarlo y está bien documentado.</li>
+<li>Tiene fechas (para ver evolución) y alguna dimensión para comparar (regiones, categorías).</li>
+<li>Tiene entre miles y millones de filas: con muy pocas no hay análisis, y con demasiadas pasas más tiempo esperando que analizando.</li>
+</ul>
+
+<h2 id="estructura">Estructura del repositorio</h2>
+<pre><code class="language-plaintext">proyecto-final/
+├── README.md                el informe: pregunta, hallazgos, gráficos, método, limitaciones
+├── extraer.py               descarga los datos desde su fuente
+├── limpiar.py               genera datos/procesados/
+├── cargar.py                carga a PostgreSQL
+├── sql/                     consultas del análisis, comentadas
+├── notebooks/               exploración y gráficos
+├── imagenes/                gráficos y capturas del dashboard
+├── compose.yaml             la base de datos, igual que en esta guía
+├── requirements.txt
+└── .gitignore               incluye datos/crudos/ si los archivos son grandes</code></pre>
+<p>Con <code>compose.yaml</code>, <code>requirements.txt</code> y los tres scripts, cualquier persona puede reproducir tu proyecto desde cero. Dilo en el README: es una señal fuerte de profesionalismo.</p>
+
+<h2 id="informe">El informe</h2>
+<p>El README de este proyecto es un informe corto, y se escribe al revés de como se trabajó: primero las conclusiones, después cómo se llegó a ellas.</p>
+<ol>
+<li><strong>Pregunta</strong> en una o dos líneas.</li>
+<li><strong>Tres a cinco hallazgos</strong>, cada uno con un número y, si se puede, un gráfico.</li>
+<li><strong>Datos:</strong> fuente con enlace, fechas, licencia y qué se descartó.</li>
+<li><strong>Método:</strong> los pasos, en lenguaje simple.</li>
+<li><strong>Limitaciones:</strong> qué no se puede concluir con estos datos.</li>
+<li><strong>Cómo reproducirlo.</strong></li>
+</ol>
+
+<h2 id="pauta">Pauta de evaluación</h2>
+<p>Revísala antes de publicar, como si fueras quien evalúa:</p>
+<ul class="lista-check">
+<li><input type="checkbox" id="p7-1" data-check="p7-1"><label for="p7-1">La pregunta es clara y el README la responde al principio.</label></li>
+<li><input type="checkbox" id="p7-2" data-check="p7-2"><label for="p7-2">Los datos vienen de una fuente citada, con su licencia.</label></li>
+<li><input type="checkbox" id="p7-3" data-check="p7-3"><label for="p7-3">Se puede reproducir todo desde cero con los scripts.</label></li>
+<li><input type="checkbox" id="p7-4" data-check="p7-4"><label for="p7-4">La limpieza está documentada: qué problemas había y qué se hizo con cada uno.</label></li>
+<li><input type="checkbox" id="p7-5" data-check="p7-5"><label for="p7-5">Hay al menos una validación: un total que cuadra con la fuente o con una cifra oficial publicada.</label></li>
+<li><input type="checkbox" id="p7-6" data-check="p7-6"><label for="p7-6">Los gráficos tienen títulos que dicen la conclusión.</label></li>
+<li><input type="checkbox" id="p7-7" data-check="p7-7"><label for="p7-7">Hay una sección de limitaciones honesta.</label></li>
+<li><input type="checkbox" id="p7-8" data-check="p7-8"><label for="p7-8">El código tiene funciones documentadas y no hay claves en el repositorio.</label></li>
+</ul>
+
+<h2 id="calendario">Cómo repartirlo durante el semestre</h2>
+<div class="tabla"><table>
+<thead><tr><th>Mes</th><th>Avance</th></tr></thead>
+<tbody>
+<tr><td>Marzo</td><td>Elegir la pregunta y los datos. Explorarlos en un notebook.</td></tr>
+<tr><td>Abril</td><td>Scripts de extracción y limpieza, con su registro de problemas.</td></tr>
+<tr><td>Mayo</td><td>Carga a PostgreSQL y análisis en SQL.</td></tr>
+<tr><td>Junio</td><td>Visualización: gráficos o dashboard.</td></tr>
+<tr><td>Julio</td><td>Informe, revisión con la pauta y publicación.</td></tr>
+</tbody></table></div>
+<p>Con 2 o 3 horas por semana alcanza. Haz commits pequeños durante todo el semestre: un historial de cinco meses dice mucho de tu constancia.</p>
+
+<div class="fin-pagina"><button class="marcar" type="button">Marcar como terminada</button></div>
+<nav class="anterior-siguiente" aria-label="Páginas anterior y siguiente"></nav>
+</main>
+<footer class="pie">Guía de estudio para prácticas de informática · Los datos de práctica son ficticios.</footer>
+</body>
+</html>

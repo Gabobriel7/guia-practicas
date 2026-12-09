@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="es" data-raiz="..">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Repaso de bases de datos · Guía de prácticas</title>
+<meta name="description" content="Repaso del modelo relacional: tablas, claves, relaciones, normalización, NULL, tipos de datos, índices y transacciones, con el modelo de la tienda de práctica.">
+<link rel="icon" href="../assets/icono.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/estilo.css">
+<script>try{var t=JSON.parse(localStorage.getItem("guia-practicas:tema"));if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" defer></script>
+<script src="../assets/paginas.js" defer></script>
+<script src="../assets/guia.js" defer></script>
+</head>
+<body>
+<a class="saltar" href="#contenido">Saltar al contenido</a>
+<header class="barra">
+<button class="boton-barra menu-boton" type="button" aria-controls="menu" aria-expanded="false">Menú</button>
+<a class="marca" href="../index.html">Guía de <span>prácticas</span></a>
+<button class="boton-barra tema-boton" type="button" aria-label="Cambiar entre tema claro y oscuro">Tema</button>
+</header>
+<nav id="menu" class="menu" aria-label="Contenido de la guía"></nav>
+<main id="contenido" class="pagina">
+<p class="migas">SQL y PostgreSQL · 1 de 7</p>
+<h1>Repaso: bases de datos relacionales</h1>
+<p class="bajada">Lo que viste en el ramo de Bases de Datos, pero centrado en lo que vas a usar en una práctica. Al final vas a poder leer el modelo de la tienda con la que practicas el resto del módulo.</p>
+
+<div class="ficha">
+<div><strong>Tiempo</strong>2 horas</div>
+<div><strong>Necesitas</strong>Nada instalado todavía</div>
+<div><strong>Al terminar sabrás</strong>Leer un modelo de datos y explicar claves, relaciones y normalización</div>
+</div>
+<nav class="indice-pagina" aria-label="En esta página"></nav>
+
+<h2 id="por-que">Por qué partir por aquí</h2>
+<p>SQL es lo que más aparece en los avisos de práctica: lo nombra el 36% de todos, el 74% de los de datos y el 40% de los de desarrollo (<a href="../inicio/investigacion.html">ver la investigación</a>). Pero antes de escribir consultas conviene tener claro cómo se organizan los datos, porque casi todos los errores de SQL vienen de no entender el modelo: unir mal dos tablas, contar dos veces lo mismo o no considerar los vacíos.</p>
+
+<h2 id="que-es">Qué es una base de datos relacional</h2>
+<p>Es un conjunto de <strong>tablas</strong> relacionadas entre sí. Cada tabla guarda un solo tipo de cosa (clientes, productos, pedidos), cada <strong>fila</strong> es una de esas cosas y cada <strong>columna</strong> es un dato de ellas, con un tipo fijo: número, texto, fecha, etc.</p>
+<p>El programa que guarda las tablas y responde las consultas es el <strong>motor</strong> o sistema gestor de bases de datos. Los más comunes en Chile son PostgreSQL, MySQL, SQL Server y Oracle. En la nube aparecen BigQuery, Snowflake o Redshift, que también usan SQL. En los avisos, el motor que más se nombra es PostgreSQL, seguido de cerca por BigQuery.</p>
+<p><strong>SQL</strong> es el lenguaje con que le pides cosas al motor. Es casi igual en todos; cambian detalles como las funciones de fecha o cómo limitar filas. Lo que aprendas aquí con PostgreSQL te sirve en cualquier otro con ajustes menores.</p>
+<aside class="clave"><strong>Idea clave</strong>SQL es declarativo: dices <em>qué</em> quieres ("la venta por región de 2026"), no <em>cómo</em> buscarlo. El motor decide el camino. Por eso una consulta corta puede hacer mucho trabajo.</aside>
+
+<h2 id="claves">Claves: cómo se identifican y conectan las filas</h2>
+<h3>Clave primaria (PK)</h3>
+<p>Es la columna (o grupo de columnas) que identifica a cada fila sin ambigüedad. No se puede repetir ni quedar vacía. En la tienda, <code>producto_id</code> es la clave primaria de <code>productos</code>.</p>
+<p>Puede ser <strong>natural</strong>, un dato que ya existe y es único, como el SKU o el RUT, o <strong>sustituta</strong>, un número que inventa el sistema, como <code>producto_id</code>. En la práctica se prefieren las sustitutas: un SKU puede cambiar, pero el número interno nunca cambia.</p>
+<p>También puede ser <strong>compuesta</strong>. En <code>detalle_pedido</code> ninguna columna sola identifica la fila: el pedido 15 tiene varias líneas. La combinación <code>(pedido_id, linea)</code> sí es única.</p>
+<h3>Clave foránea (FK)</h3>
+<p>Es una columna que apunta a la clave primaria de otra tabla. <code>pedidos.cliente_id</code> apunta a <code>clientes.cliente_id</code>. El motor no deja guardar un pedido de un cliente que no existe: eso se llama <strong>integridad referencial</strong>.</p>
+
+<h2 id="relaciones">Relaciones entre tablas</h2>
+<ul>
+<li><strong>Uno a muchos (1:N):</strong> una sucursal tiene muchos pedidos; cada pedido es de una sola sucursal. La clave foránea va en el lado "muchos" (<code>pedidos.sucursal_id</code>). Es la relación más común.</li>
+<li><strong>Muchos a muchos (N:M):</strong> un pedido tiene muchos productos y un producto aparece en muchos pedidos. No se puede guardar directo: se crea una tabla intermedia, <code>detalle_pedido</code>, con una fila por cada producto de cada pedido. Esa tabla además guarda datos propios de la relación, como la cantidad y el precio de ese día.</li>
+<li><strong>Uno a uno (1:1):</strong> poco común. Se usa para separar datos opcionales o sensibles.</li>
+<li><strong>Relación consigo misma:</strong> <code>vendedores.jefe_id</code> apunta a otro vendedor. Así se guardan jerarquías.</li>
+</ul>
+
+<h3 id="modelo">El modelo de la tienda de práctica</h3>
+<p>Todo el módulo usa <strong>Comercial Copihue</strong>, una cadena inventada de tiendas de hogar y construcción con 9 tiendas y venta online. Tiene datos de enero de 2025 a noviembre de 2026. Los datos son ficticios pero realistas: hay temporadas, descuentos, devoluciones y algunos vacíos a propósito.</p>
+<figure>
+<div class="diagrama desplazable">
+<svg viewBox="0 0 760 450" width="760" role="img" aria-labelledby="titulo-er desc-er">
+<title id="titulo-er">Modelo de datos de Comercial Copihue</title>
+<desc id="desc-er">Siete tablas. Clientes, vendedores y sucursales se relacionan uno a muchos con pedidos. Pedidos y productos se relacionan uno a muchos con detalle_pedido. Sucursales se relaciona uno a muchos con vendedores y con metas. Vendedores tiene una relación consigo misma por jefe_id.</desc>
+<path class="linea" d="M190 85 H290"/><text x="196" y="80">1</text><text x="278" y="80">N</text>
+<path class="linea" d="M480 60 H580"/><text x="486" y="55">N</text><text x="569" y="55">1</text>
+<path class="linea" d="M580 245 H530 V160 H480"/><text x="486" y="155">N</text><text x="569" y="240">1</text>
+<path class="linea" d="M385 190 V260"/><text x="392" y="206">1</text><text x="392" y="254">N</text>
+<path class="linea" d="M190 330 H290"/><text x="196" y="325">1</text><text x="278" y="325">N</text>
+<path class="linea" d="M665 200 V150"/><text x="672" y="195">1</text><text x="672" y="164">N</text>
+<path class="linea" d="M665 312 V340"/><text x="672" y="326">1 a N</text>
+<path class="linea" d="M750 95 H758 V125 H750"/>
+<g><rect class="caja" x="10" y="20" width="180" height="130" rx="8"/><text class="titulo-caja" x="22" y="42">clientes</text>
+<text x="22" y="64">cliente_id (PK)</text><text x="22" y="82">nombre</text><text x="22" y="100">segmento</text><text x="22" y="118">comuna, region</text><text x="22" y="136">fecha_registro</text></g>
+<g><rect class="caja-acento" x="290" y="20" width="190" height="170" rx="8"/><text class="titulo-caja" x="302" y="42">pedidos</text>
+<text x="302" y="64">pedido_id (PK)</text><text x="302" y="82">fecha</text><text x="302" y="100">cliente_id (FK)</text><text x="302" y="118">sucursal_id (FK)</text><text x="302" y="136">vendedor_id (FK)</text><text x="302" y="154">canal, medio_pago</text><text x="302" y="172">estado</text></g>
+<g><rect class="caja" x="580" y="20" width="170" height="130" rx="8"/><text class="titulo-caja" x="592" y="42">vendedores</text>
+<text x="592" y="64">vendedor_id (PK)</text><text x="592" y="82">nombre, cargo</text><text x="592" y="100">sucursal_id (FK)</text><text x="592" y="118">jefe_id (FK)</text><text x="592" y="136">fecha_ingreso</text></g>
+<g><rect class="caja" x="10" y="260" width="180" height="150" rx="8"/><text class="titulo-caja" x="22" y="282">productos</text>
+<text x="22" y="304">producto_id (PK)</text><text x="22" y="322">sku</text><text x="22" y="340">nombre</text><text x="22" y="358">categoria, subcategoria</text><text x="22" y="376">costo_unitario</text><text x="22" y="394">precio_lista</text></g>
+<g><rect class="caja-acento" x="290" y="260" width="190" height="150" rx="8"/><text class="titulo-caja" x="302" y="282">detalle_pedido</text>
+<text x="302" y="304">pedido_id (PK, FK)</text><text x="302" y="322">linea (PK)</text><text x="302" y="340">producto_id (FK)</text><text x="302" y="358">cantidad</text><text x="302" y="376">precio_unitario</text><text x="302" y="394">descuento</text></g>
+<g><rect class="caja" x="580" y="200" width="170" height="112" rx="8"/><text class="titulo-caja" x="592" y="222">sucursales</text>
+<text x="592" y="244">sucursal_id (PK)</text><text x="592" y="262">nombre, ciudad</text><text x="592" y="280">region</text><text x="592" y="298">tipo</text></g>
+<g><rect class="caja" x="580" y="340" width="170" height="96" rx="8"/><text class="titulo-caja" x="592" y="362">metas</text>
+<text x="592" y="384">sucursal_id (PK, FK)</text><text x="592" y="402">mes (PK)</text><text x="592" y="420">meta_venta</text></g>
+</svg>
+</div>
+<figcaption>Modelo de la tienda. Las tablas destacadas son las que crecen con cada venta, y el corchete a la derecha de vendedores es su relación consigo misma (jefe_id). En el celular puedes deslizar el diagrama hacia el lado.</figcaption>
+</figure>
+<p>Cómo leerlo, de una venta real hacia atrás: un <strong>cliente</strong> hace un <strong>pedido</strong> en una <strong>sucursal</strong> (o en la tienda online), atendido por un <strong>vendedor</strong> si fue en tienda. Cada producto del pedido es una fila de <strong>detalle_pedido</strong>, con su cantidad, el precio de ese día y el descuento. Las <strong>metas</strong> dicen cuánto debería vender cada sucursal cada mes de 2026.</p>
+<div class="tabla"><table>
+<thead><tr><th>Tabla</th><th class="num">Filas</th><th>Qué guarda</th></tr></thead>
+<tbody>
+<tr><td><code>sucursales</code></td><td class="num">10</td><td>9 tiendas físicas y la tienda online</td></tr>
+<tr><td><code>productos</code></td><td class="num">111</td><td>Catálogo con costo y precio de lista; 3 son nuevos y aún no se venden</td></tr>
+<tr><td><code>clientes</code></td><td class="num">3.200</td><td>Personas y empresas; algunos no tienen comuna registrada</td></tr>
+<tr><td><code>vendedores</code></td><td class="num">38</td><td>Gerente, jefes de tienda y vendedores</td></tr>
+<tr><td><code>pedidos</code></td><td class="num">21.968</td><td>Cabecera de cada compra: fecha, canal, estado</td></tr>
+<tr><td><code>detalle_pedido</code></td><td class="num">51.223</td><td>Una fila por producto comprado</td></tr>
+<tr><td><code>metas</code></td><td class="num">118</td><td>Meta mensual de venta por sucursal en 2026</td></tr>
+<tr><td><code>calendario</code></td><td class="num">730</td><td>Un día por fila, para análisis y Power BI</td></tr>
+</tbody></table></div>
+
+<h2 id="normalizacion">Normalización, en simple</h2>
+<p>Normalizar es repartir los datos en tablas para que <strong>cada dato esté guardado una sola vez</strong>. Imagina que la tienda guardara todo en una sola planilla:</p>
+<div class="tabla"><table>
+<thead><tr><th>pedido</th><th>fecha</th><th>sucursal</th><th>region</th><th>productos</th></tr></thead>
+<tbody>
+<tr><td>15</td><td>2025-01-03</td><td>Copihue Viña del Mar</td><td>Valparaíso</td><td>Enchufe doble x2, Teflón 12 mm x5</td></tr>
+<tr><td>16</td><td>2025-01-03</td><td>Copihue Viña del Mar</td><td>Valparaiso</td><td>Manguera 15 m x1</td></tr>
+</tbody></table></div>
+<p>Hay tres problemas típicos, que en el ramo se llaman anomalías:</p>
+<ul>
+<li><strong>Actualización:</strong> si la sucursal cambia de nombre, hay que cambiarlo en miles de filas y alguna queda mal (fíjate en "Valparaiso" sin tilde).</li>
+<li><strong>Inserción:</strong> no puedes registrar una sucursal nueva hasta que tenga su primera venta.</li>
+<li><strong>Borrado:</strong> si borras el único pedido de una sucursal, pierdes también los datos de la sucursal.</li>
+</ul>
+<p>Las formas normales son reglas para evitarlo:</p>
+<ol>
+<li><strong>1FN:</strong> cada celda tiene un solo valor. La columna "productos" con varios productos juntos la rompe; la solución es una fila por producto (<code>detalle_pedido</code>).</li>
+<li><strong>2FN:</strong> si la clave es compuesta, cada columna depende de la clave completa. En <code>detalle_pedido</code> la clave es (pedido, línea): la fecha depende solo del pedido, así que va en <code>pedidos</code>, no en el detalle.</li>
+<li><strong>3FN:</strong> ninguna columna depende de otra que no sea clave. La región depende de la sucursal, no del pedido: va en <code>sucursales</code>.</li>
+</ol>
+<aside class="nota"><strong>Normalizar no siempre es la meta</strong>Las bases que registran ventas (transaccionales) se normalizan para escribir rápido y sin errores. Para analizar se hace lo contrario: se juntan tablas a propósito para leer rápido. Eso es el <strong>modelo estrella</strong> que vas a usar en <a href="../power-bi/2-modelo.html">Power BI</a>. Por eso la tienda trae una vista, <code>ventas_detalle</code>, que ya junta todo.</aside>
+
+<h2 id="null">NULL: el dato que falta</h2>
+<p><code>NULL</code> significa "no hay dato": desconocido o que no aplica. No es cero ni texto vacío. En la tienda hay dos casos a propósito: las ventas online no tienen vendedor (<code>vendedor_id</code> es NULL) y 77 clientes no tienen comuna registrada.</p>
+<p>Lo importante: cualquier comparación con NULL da "desconocido", que en un filtro se trata como falso.</p>
+<ul>
+<li><code>vendedor_id = NULL</code> nunca encuentra nada. Se escribe <code>vendedor_id IS NULL</code>.</li>
+<li><code>comuna &lt;&gt; 'Santiago'</code> no trae a los clientes sin comuna, porque no se sabe si son o no de Santiago.</li>
+<li>Las sumas y promedios (<code>SUM</code>, <code>AVG</code>) ignoran los NULL; <code>COUNT(*)</code> cuenta filas y <code>COUNT(columna)</code> cuenta solo las que no son NULL.</li>
+</ul>
+<p>Es lógica de tres valores: verdadero, falso y desconocido. Este tema sale mucho en entrevistas porque se equivoca mucha gente.</p>
+
+<h2 id="tipos">Tipos de datos que vas a usar</h2>
+<div class="tabla"><table>
+<thead><tr><th>Tipo en PostgreSQL</th><th>Para qué</th><th>Ejemplo en la tienda</th></tr></thead>
+<tbody>
+<tr><td><code>integer</code>, <code>bigint</code></td><td>Enteros; <code>bigint</code> para números muy grandes</td><td><code>cantidad</code>, <code>meta_venta</code></td></tr>
+<tr><td><code>numeric(p, s)</code></td><td>Decimales exactos: dinero, porcentajes</td><td><code>descuento numeric(3,2)</code></td></tr>
+<tr><td><code>text</code>, <code>varchar(n)</code></td><td>Texto; en PostgreSQL <code>text</code> es lo normal</td><td><code>nombre</code>, <code>categoria</code></td></tr>
+<tr><td><code>date</code></td><td>Fecha sin hora</td><td><code>fecha</code> del pedido</td></tr>
+<tr><td><code>timestamptz</code></td><td>Fecha y hora con zona horaria</td><td>Registros de sistema (no se usa en la tienda)</td></tr>
+<tr><td><code>boolean</code></td><td>Verdadero o falso</td><td><code>activo</code></td></tr>
+</tbody></table></div>
+<aside class="ojo"><strong>Ojo con el dinero</strong>Nunca guardes dinero en <code>float</code> o <code>real</code>: son aproximados (0,1 + 0,2 da 0,30000000000000004). Usa <code>numeric</code> o, para pesos chilenos, que no tienen decimales, <code>integer</code> o <code>bigint</code>.</aside>
+
+<h2 id="orden">En qué orden se ejecuta una consulta</h2>
+<p>Una consulta se escribe en un orden y el motor la evalúa en otro. Entender esto explica muchos errores, por ejemplo por qué no puedes usar en el <code>WHERE</code> un alias que definiste en el <code>SELECT</code>.</p>
+<ol class="flujo">
+<li><code>FROM</code> y <code>JOIN</code>: de qué tablas</li>
+<li><code>WHERE</code>: qué filas</li>
+<li><code>GROUP BY</code>: cómo agrupar</li>
+<li><code>HAVING</code>: qué grupos</li>
+<li><code>SELECT</code>: qué columnas y cálculos</li>
+<li><code>ORDER BY</code>: en qué orden</li>
+<li><code>LIMIT</code>: cuántas filas</li>
+</ol>
+<p>Vas a ver cada paso en las próximas páginas. Por ahora quédate con la idea: primero se eligen las filas, después se agrupan y al final se muestran.</p>
+
+<h2 id="indices">Índices: por qué algunas consultas son rápidas</h2>
+<p><strong>Repaso de Estructuras de Datos.</strong> Sin índice, para encontrar los pedidos de un día el motor revisa la tabla completa: O(n). Un índice es una estructura aparte, normalmente un <strong>árbol B</strong>: un árbol balanceado en que cada nodo tiene muchos hijos, así que con pocos niveles llega a cualquier valor. La búsqueda baja a O(log n). Es la misma estructura que usan sistemas de archivos como Btrfs.</p>
+<p>El costo: el índice ocupa espacio y cada <code>INSERT</code> o <code>UPDATE</code> tiene que actualizarlo. Por eso no se indexa todo, sino las columnas por las que se busca o se une seguido. Las claves primarias tienen índice automático. Lo practicas en <a href="6-crear-y-modificar.html">Crear tablas y modificar datos</a>.</p>
+
+<h2 id="transacciones">Transacciones y ACID</h2>
+<p>Una transacción es un grupo de cambios que se aplican todos o ninguno. El ejemplo clásico es una transferencia: restar de una cuenta y sumar a otra tienen que pasar juntos. Las propiedades <strong>ACID</strong> son:</p>
+<ul>
+<li><strong>Atomicidad:</strong> todo o nada.</li>
+<li><strong>Consistencia:</strong> nunca se rompen las reglas definidas, como claves o restricciones.</li>
+<li><strong>Aislamiento:</strong> dos transacciones al mismo tiempo no se pisan.</li>
+<li><strong>Durabilidad:</strong> lo confirmado no se pierde aunque se corte la luz.</li>
+</ul>
+
+<h2 id="oltp-olap">Bases para operar y bases para analizar</h2>
+<p>En una empresa normalmente hay dos mundos, y conviene saber en cuál está la práctica a la que postulas:</p>
+<div class="dos-columnas">
+<div class="ejercicio"><p><strong>Transaccional (OLTP)</strong></p><p>Registra el día a día: ventas, pagos, inventario. Muchas escrituras pequeñas, tablas normalizadas. PostgreSQL, MySQL, SQL Server, Oracle. Es lo que usa un desarrollador.</p></div>
+<div class="ejercicio"><p><strong>Analítica (OLAP)</strong></p><p>Junta datos de varios sistemas para responder preguntas: data warehouse o data lake. Pocas escrituras, consultas grandes. BigQuery, Snowflake, Redshift. Se alimenta con procesos ETL. Es lo que usa un analista de datos o de BI.</p></div>
+</div>
+<p><strong>ETL</strong> significa extraer, transformar y cargar: sacar datos de un sistema, limpiarlos y dejarlos en el almacén de análisis. Aparece en el 26% de los avisos de datos.</p>
+
+<h2 id="ejercicios">Ejercicios de comprensión</h2>
+<p>Estos no necesitan computador. Respóndelos antes de mirar la solución; si dudas, vuelve a la sección correspondiente.</p>
+<div class="ejercicio">
+<p><span class="num-ej">1.</span> En el modelo de la tienda, ¿qué relación hay entre <code>clientes</code> y <code>productos</code>? ¿Por qué tablas pasa?</p>
+<details class="solucion"><summary>Ver solución</summary><p>Es muchos a muchos: un cliente compra muchos productos y un producto lo compran muchos clientes. No hay una relación directa; se llega pasando por <code>pedidos</code> (cliente → pedido) y <code>detalle_pedido</code> (pedido → producto). Esto lo vas a escribir con dos <code>JOIN</code>.</p></details>
+</div>
+<div class="ejercicio">
+<p><span class="num-ej">2.</span> ¿Por qué <code>detalle_pedido</code> guarda <code>precio_unitario</code> si el producto ya tiene <code>precio_lista</code>?</p>
+<details class="solucion"><summary>Ver solución</summary><p>Porque el precio cambia con el tiempo (en 2026 subió cerca de 4,5%) y la venta tiene que quedar con el precio que se cobró ese día. No es una repetición: es un dato distinto (precio de la venta, no precio actual). Si calcularas la venta de 2025 con <code>precio_lista</code> te daría un número falso.</p></details>
+</div>
+<div class="ejercicio">
+<p><span class="num-ej">3.</span> Una planilla de soporte guarda: <code>ticket_id, fecha, usuario, correo_usuario, area_usuario, tecnico, tipo_problema</code>. ¿Qué tablas harías para normalizarla?</p>
+<details class="solucion"><summary>Ver solución</summary><p>El correo y el área dependen del usuario, no del ticket (rompe 3FN). Una propuesta: <code>usuarios(usuario_id PK, nombre, correo, area)</code>, <code>tecnicos(tecnico_id PK, nombre)</code>, <code>tipos_problema(tipo_id PK, nombre)</code> y <code>tickets(ticket_id PK, fecha, usuario_id FK, tecnico_id FK, tipo_id FK)</code>. Separar el tipo de problema en su tabla evita que se escriba de diez formas distintas.</p></details>
+</div>
+<div class="ejercicio">
+<p><span class="num-ej">4.</span> Hay 500 pedidos online y todos tienen <code>vendedor_id</code> NULL. ¿Cuánto da <code>COUNT(vendedor_id)</code> sobre esos 500 pedidos? ¿Y <code>COUNT(*)</code>?</p>
+<details class="solucion"><summary>Ver solución</summary><p><code>COUNT(vendedor_id)</code> da 0, porque no cuenta los NULL. <code>COUNT(*)</code> da 500, porque cuenta filas.</p></details>
+</div>
+
+<h2 id="documentacion">Para profundizar</h2>
+<ul>
+<li><a href="https://www.postgresql.org/docs/current/tutorial-concepts.html">Conceptos del tutorial de PostgreSQL</a> (documentación oficial, en inglés).</li>
+<li><a href="https://www.postgresql.org/docs/current/ddl-constraints.html">Restricciones: claves primarias, foráneas, CHECK</a>.</li>
+<li><a href="https://www.postgresql.org/docs/current/datatype.html">Tipos de datos de PostgreSQL</a>.</li>
+<li><a href="https://www.postgresql.org/docs/current/indexes-intro.html">Introducción a los índices</a>.</li>
+</ul>
+
+<div class="fin-pagina"><button class="marcar" type="button">Marcar como terminada</button></div>
+<nav class="anterior-siguiente" aria-label="Páginas anterior y siguiente"></nav>
+</main>
+<footer class="pie">Guía de estudio para prácticas de informática · Los datos de práctica son ficticios.</footer>
+</body>
+</html>

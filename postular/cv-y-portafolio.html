@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="es" data-raiz="..">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CV, LinkedIn y GitHub · Guía de prácticas</title>
+<meta name="description" content="Cómo armar un CV de una página para práctica sin experiencia laboral, con proyectos y palabras clave, y cómo preparar LinkedIn y GitHub para que un reclutador vea lo que sabes hacer.">
+<link rel="icon" href="../assets/icono.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/estilo.css">
+<script>try{var t=JSON.parse(localStorage.getItem("guia-practicas:tema"));if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<script src="../assets/paginas.js" defer></script>
+<script src="../assets/guia.js" defer></script>
+</head>
+<body>
+<a class="saltar" href="#contenido">Saltar al contenido</a>
+<header class="barra">
+<button class="boton-barra menu-boton" type="button" aria-controls="menu" aria-expanded="false">Menú</button>
+<a class="marca" href="../index.html">Guía de <span>prácticas</span></a>
+<button class="boton-barra tema-boton" type="button" aria-label="Cambiar entre tema claro y oscuro">Tema</button>
+</header>
+<nav id="menu" class="menu" aria-label="Contenido de la guía"></nav>
+<main id="contenido" class="pagina">
+<p class="migas">Cierre · 2 de 4</p>
+<h1>CV, LinkedIn y GitHub</h1>
+<p class="bajada">Los proyectos no sirven si nadie los ve. Esta página trata de cómo contar en una hoja, y en dos perfiles, que sabes hacer lo que piden los avisos.</p>
+
+<div class="ficha">
+<div><strong>Tiempo</strong>4 a 6 horas</div>
+<div><strong>Necesitas</strong>Al menos tres proyectos publicados</div>
+<div><strong>Al terminar tendrás</strong>CV, LinkedIn y GitHub listos para postular</div>
+</div>
+<nav class="indice-pagina" aria-label="En esta página"></nav>
+
+<h2 id="documentos">Lo que te van a pedir</h2>
+<ul>
+<li><strong>CV</strong> en PDF.</li>
+<li><strong>Certificado de alumno regular</strong>, que se descarga desde los sistemas de tu universidad.</li>
+<li><strong>Seguro escolar:</strong> lo exige el 35% de los avisos. Los estudiantes universitarios están cubiertos; la empresa a veces pide un documento que lo acredite. Pregunta en tu carrera cómo obtenerlo.</li>
+<li><strong>Carta o convenio de la universidad</strong> que autoriza la práctica, en algunos casos. Se gestiona desde el sistema de prácticas de tu departamento.</li>
+<li><strong>Disponibilidad:</strong> fechas exactas y cantidad de horas (muchas piden 320 o 360 horas). Tenla clara antes de la primera entrevista.</li>
+</ul>
+
+<h2 id="cv">El CV para una práctica</h2>
+<p>Sin experiencia laboral, tu CV se apoya en proyectos y habilidades. Reglas generales:</p>
+<ul>
+<li><strong>Una página.</strong> Quien selecciona revisa decenas de CV en poco tiempo.</li>
+<li><strong>Diseño simple, una sola columna.</strong> Muchas empresas usan sistemas que leen el CV automáticamente (ATS) y se confunden con columnas, tablas o gráficos de "nivel de habilidad".</li>
+<li><strong>Las palabras del aviso.</strong> Si el aviso dice "SQL" y "Power BI", tu CV debe decir "SQL" y "Power BI", no solo "bases de datos" y "visualización". Adapta el orden de tus habilidades a cada aviso.</li>
+<li><strong>Logros con números</strong> en vez de tareas: "automaticé un reporte mensual que tomaba una mañana" dice más que "hice un script en Python".</li>
+<li><strong>Datos personales mínimos:</strong> no hace falta foto, RUT, dirección exacta ni estado civil.</li>
+</ul>
+<h3>Estructura</h3>
+<ol>
+<li><strong>Encabezado:</strong> nombre, ciudad, correo, teléfono y enlaces a LinkedIn y GitHub.</li>
+<li><strong>Perfil:</strong> dos o tres líneas con quién eres, qué te interesa y tu disponibilidad.</li>
+<li><strong>Proyectos:</strong> la sección más importante. Tres o cuatro, cada uno con una línea de qué hiciste, las herramientas y un resultado.</li>
+<li><strong>Habilidades:</strong> agrupadas y con un nivel honesto.</li>
+<li><strong>Educación:</strong> universidad, carrera, año de ingreso y ramos relevantes.</li>
+<li><strong>Otras actividades:</strong> ayudantías, trabajos de verano aunque no sean de informática, voluntariados, centro de alumnos. Muestran responsabilidad.</li>
+</ol>
+<h3>Ejemplo de contenido</h3>
+<p>Una plantilla para adaptar con tus datos y tus propios resultados:</p>
+<pre><code class="language-plaintext">TU NOMBRE
+Tu ciudad · correo@ejemplo.cl · +56 9 XXXX XXXX · linkedin.com/in/tu-perfil · github.com/tu-usuario
+
+PERFIL
+Estudiante de Ingeniería Civil Informática interesado en análisis de datos y automatización.
+Disponible para práctica de enero a febrero (360 horas).
+
+PROYECTOS
+Diagnóstico comercial en SQL · PostgreSQL, CTE, funciones de ventana          github.com/...
+  Analicé dos años de ventas de una cadena (51 mil registros) y detecté que la caída de una
+  sucursal se debía a menos pedidos y no a precios.
+Reporte mensual automático · Python, pandas, openpyxl, systemd                 github.com/...
+  Automaticé un reporte en Excel con indicadores y gráfico que se genera solo cada mes.
+Dashboard comercial · Power BI, DAX, modelo estrella                           github.com/...
+  Dashboard con comparación anual y metas; corregí un error de periodo comparable que
+  mostraba 1,6% de crecimiento en vez de 14,4%.
+API de productos y ventas · FastAPI, PostgreSQL, pytest                         github.com/...
+
+HABILIDADES
+Datos:       SQL (PostgreSQL, intermedio), Python con pandas, Excel (tablas dinámicas,
+             BUSCARX, SUMAR.SI.CONJUNTO), Power BI (DAX básico)
+Desarrollo:  Git y GitHub, FastAPI, Linux, Docker básico
+Idiomas:     Inglés intermedio (lectura técnica)
+
+EDUCACIÓN
+Ingeniería Civil Informática, (tu universidad) · (año de ingreso) - actualidad
+Ramos relevantes: Bases de Datos, Estructuras de Datos, Estadística, Lenguajes de Programación</code></pre>
+<p>Para armarlo puedes usar Google Docs o LibreOffice con una plantilla sobria, o LaTeX si te acomoda. Expórtalo en PDF con un nombre claro: <code>CV-Nombre-Apellido.pdf</code>.</p>
+<aside class="ojo"><strong>Nivel honesto</strong>No pongas "avanzado" en algo que no puedes defender en una prueba en vivo. Es mejor decir "intermedio" y sorprender que lo contrario. En la entrevista técnica te van a preguntar justo lo que pusiste.</aside>
+
+<h2 id="linkedin">LinkedIn</h2>
+<ol class="pasos">
+<li><strong>Foto y titular.</strong> Una foto clara, de frente. El titular es lo que se ve en las búsquedas: "Estudiante de Ingeniería Civil Informática · SQL · Python · Power BI".</li>
+<li><strong>Acerca de:</strong> tres o cuatro líneas, como el perfil del CV, con lo que te interesa y que buscas práctica.</li>
+<li><strong>Destacados:</strong> enlaza tus dos mejores proyectos de GitHub, con una imagen.</li>
+<li><strong>Aptitudes:</strong> las mismas palabras de los avisos (SQL, Python, Power BI, Excel, Git).</li>
+<li><strong>Disponible para trabajar:</strong> actívalo como visible solo para reclutadores, indicando práctica y las fechas.</li>
+<li><strong>Sigue a las empresas</strong> que buscaron practicantes este año (están en <a href="../inicio/investigacion.html#empresas">la investigación</a>) y crea una alerta de empleo para "práctica informática" en tu región.</li>
+</ol>
+<p>Publicar de vez en cuando lo que aprendes, como un proyecto terminado o un problema que resolviste, también ayuda: los reclutadores ven actividad, y tú practicas explicar tu trabajo.</p>
+
+<h2 id="github">GitHub</h2>
+<p>Es donde se comprueba lo que dice el CV. Los pasos detallados están en <a href="../inicio/git-y-github.html#perfil">Git y GitHub para tu portafolio</a>. Lo esencial:</p>
+<ul>
+<li>Un README de perfil de tres líneas.</li>
+<li>Los 4 a 6 mejores proyectos fijados, cada uno con descripción, temas y un README que se entienda en un minuto.</li>
+<li>Actividad constante: los commits de todo el verano se ven en el gráfico de contribuciones.</li>
+<li>Nada que te avergüence en los repositorios públicos: archiva o deja privados los ejercicios viejos.</li>
+</ul>
+<pre><code class="language-plaintext">## Hola, soy (tu nombre)
+Estudiante de Ingeniería Civil Informática. Me interesan los datos y la automatización.
+
+Proyectos destacados: análisis de ventas en SQL · reporte automático en Python ·
+dashboard en Power BI · API con FastAPI</code></pre>
+
+<h2 id="mensaje">Un mensaje corto para postular o contactar</h2>
+<p>Cuando postulas por correo o le escribes a alguien del área por LinkedIn, el mensaje debe ser breve y concreto:</p>
+<pre><code class="language-plaintext">Hola (nombre), soy estudiante de Ingeniería Civil Informática y vi la práctica de
+(cargo) en (empresa). Me interesa porque (una razón concreta del aviso o del área).
+He trabajado con SQL, Python y Power BI en proyectos que puedes ver en (enlace a GitHub);
+por ejemplo, (un logro en una línea). Estoy disponible de enero a febrero.
+Adjunto mi CV. Muchas gracias por tu tiempo.</code></pre>
+
+<h2 id="revision">Revisión final</h2>
+<ul class="lista-check">
+<li><input type="checkbox" id="cv-1" data-check="cv-1"><label for="cv-1">CV de una página, en PDF, con proyectos y enlaces que funcionan.</label></li>
+<li><input type="checkbox" id="cv-2" data-check="cv-2"><label for="cv-2">Lo revisó otra persona: sin errores de ortografía.</label></li>
+<li><input type="checkbox" id="cv-3" data-check="cv-3"><label for="cv-3">LinkedIn con foto, titular, destacados y alerta de empleo activa.</label></li>
+<li><input type="checkbox" id="cv-4" data-check="cv-4"><label for="cv-4">GitHub con README de perfil y proyectos fijados.</label></li>
+<li><input type="checkbox" id="cv-5" data-check="cv-5"><label for="cv-5">Tengo listos el certificado de alumno regular y lo del seguro escolar.</label></li>
+</ul>
+
+<div class="fin-pagina"><button class="marcar" type="button">Marcar como terminada</button></div>
+<nav class="anterior-siguiente" aria-label="Páginas anterior y siguiente"></nav>
+</main>
+<footer class="pie">Guía de estudio para prácticas de informática · Los datos de práctica son ficticios.</footer>
+</body>
+</html>

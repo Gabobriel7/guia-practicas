@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="es" data-raiz="..">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>La nube y BigQuery · Guía de prácticas</title>
+<meta name="description" content="Qué es la nube, qué servicios aparecen en los avisos de práctica (Google Cloud, AWS, Azure), conceptos de datos en la nube y cómo practicar SQL gratis en el entorno de pruebas de BigQuery.">
+<link rel="icon" href="../assets/icono.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/estilo.css">
+<script>try{var t=JSON.parse(localStorage.getItem("guia-practicas:tema"));if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" defer></script>
+<script src="../assets/paginas.js" defer></script>
+<script src="../assets/guia.js" defer></script>
+</head>
+<body>
+<a class="saltar" href="#contenido">Saltar al contenido</a>
+<header class="barra">
+<button class="boton-barra menu-boton" type="button" aria-controls="menu" aria-expanded="false">Menú</button>
+<a class="marca" href="../index.html">Guía de <span>prácticas</span></a>
+<button class="boton-barra tema-boton" type="button" aria-label="Cambiar entre tema claro y oscuro">Tema</button>
+</header>
+<nav id="menu" class="menu" aria-label="Contenido de la guía"></nav>
+<main id="contenido" class="pagina">
+<p class="migas">Complementos · 2 de 6</p>
+<h1>La nube y BigQuery</h1>
+<p class="bajada">"Nube" aparece en el 27% de los avisos y en el 44% de los de datos. Para una práctica no te piden ser arquitecto de nube: te piden entender qué es, reconocer los servicios y haber usado alguno. Esta página te deja en ese punto.</p>
+
+<div class="ficha">
+<div><strong>Tiempo</strong>3 horas</div>
+<div><strong>Necesitas</strong>Una cuenta de Google y el módulo de SQL</div>
+<div><strong>Al terminar sabrás</strong>Explicar la nube y haber consultado datos reales en BigQuery</div>
+</div>
+<nav class="indice-pagina" aria-label="En esta página"></nav>
+
+<h2 id="que-es">Qué es la nube</h2>
+<p>Usar la nube es arrendar computadores, almacenamiento y servicios ya hechos a un proveedor, en vez de comprar y mantener servidores propios. Se paga por lo que se usa, se puede crecer en minutos y el proveedor se encarga del hardware. Hay tres niveles, según cuánto te entregan resuelto:</p>
+<div class="tabla"><table>
+<thead><tr><th>Nivel</th><th>Te arriendan</th><th>Ejemplo</th></tr></thead>
+<tbody>
+<tr><td>IaaS (infraestructura)</td><td>Máquinas virtuales y redes; tú instalas todo</td><td>Un servidor virtual con PostgreSQL instalado por ti</td></tr>
+<tr><td>PaaS (plataforma)</td><td>Un servicio listo; tú solo lo usas</td><td>PostgreSQL administrado, BigQuery</td></tr>
+<tr><td>SaaS (software)</td><td>Una aplicación completa</td><td>Microsoft 365, Gmail, Power BI</td></tr>
+</tbody></table></div>
+<p>Los tres proveedores grandes son Amazon Web Services (AWS), Microsoft Azure y Google Cloud (GCP). Una práctica no espera que los conozcas todos: con entender bien uno, los otros se parecen.</p>
+
+<h2 id="avisos">Qué aparece en los avisos</h2>
+<ul>
+<li><strong>Google Cloud y BigQuery:</strong> lo más mencionado en prácticas de datos (bancos y retail). BigQuery es un almacén de datos para analizar millones de filas con SQL.</li>
+<li><strong>AWS:</strong> en datos y desarrollo. S3 para guardar archivos, Lambda para ejecutar código sin servidor, Glue y Athena para datos, QuickSight para dashboards.</li>
+<li><strong>Azure:</strong> en empresas que usan Microsoft. Azure DevOps para desarrollo, Data Factory para mover datos y Microsoft Fabric, que integra Power BI con almacenamiento y procesamiento.</li>
+</ul>
+<h3>Conceptos de datos en la nube</h3>
+<div class="tabla"><table>
+<thead><tr><th>Concepto</th><th>Qué es</th></tr></thead>
+<tbody>
+<tr><td>Data warehouse</td><td>Base analítica con datos ordenados de toda la empresa (BigQuery, Redshift, Snowflake). Es el "OLAP" del <a href="../sql/1-bases-de-datos.html#oltp-olap">repaso de bases de datos</a>.</td></tr>
+<tr><td>Data lake</td><td>Almacén de archivos en bruto, de cualquier formato (S3, Cloud Storage). Barato y flexible, pero desordenado si no se cuida.</td></tr>
+<tr><td>ETL / ELT</td><td>Extraer, transformar y cargar. En la nube se suele cargar primero y transformar después dentro del almacén (ELT).</td></tr>
+<tr><td>Orquestación</td><td>Programar y encadenar procesos de datos (Airflow). Es tu temporizador de systemd del Proyecto 4, pero a escala de empresa.</td></tr>
+<tr><td>Serverless</td><td>Ejecutar código o consultas sin administrar servidores; pagas por ejecución.</td></tr>
+</tbody></table></div>
+
+<h2 id="bigquery">Practicar gratis: el entorno de pruebas de BigQuery</h2>
+<p>Google ofrece un <strong>entorno de pruebas (sandbox)</strong> de BigQuery que no pide tarjeta de crédito. Según su documentación, incluye 10 GiB de almacenamiento, 1 TiB de consultas al mes, y las tablas se borran solas a los 60 días. Es suficiente para practicar todo lo que quieras.</p>
+<ol class="pasos">
+<li>Entra a <a href="https://console.cloud.google.com/bigquery">console.cloud.google.com/bigquery</a> con tu cuenta de Google y crea un proyecto cuando te lo pida. Queda en modo sandbox automáticamente si no activas la facturación.</li>
+<li>En el panel izquierdo, agrega los datos públicos: <strong>Agregar</strong>, <strong>Conjuntos de datos públicos</strong>. Hay cientos de conjuntos de datos reales.</li>
+<li>Abre el editor de consultas y prueba con el conjunto de nombres de Estados Unidos, que se usa en muchos ejemplos oficiales:</li>
+</ol>
+<pre><code class="language-sql">SELECT name, SUM(number) AS total
+FROM `bigquery-public-data.usa_names.usa_1910_current`
+WHERE year &gt;= 2000
+GROUP BY name
+ORDER BY total DESC
+LIMIT 10;</code></pre>
+<p>El tutorial oficial de inicio usa otro conjunto, los viajes en bicicleta de Nueva York (<code>bigquery-public-data.new_york.citibike_trips</code>). Hazlo también: son minutos.</p>
+<aside class="ojo"><strong>En la nube, leer datos cuesta</strong>BigQuery cobra (o descuenta de tu cuota gratis) según los datos que <em>lee</em> cada consulta, no según lo que devuelve. Antes de ejecutar, el editor muestra "Esta consulta procesará X MB": míralo siempre. <code>SELECT *</code> sobre una tabla grande lee todas las columnas; pedir solo las que necesitas es más rápido y más barato. Es un hábito que se nota en una práctica.</aside>
+
+<h3>Tu SQL en otro dialecto</h3>
+<p>BigQuery usa SQL estándar con algunas diferencias respecto de PostgreSQL. Traducir tus consultas es un ejercicio excelente:</p>
+<div class="tabla"><table>
+<thead><tr><th>PostgreSQL</th><th>BigQuery</th></tr></thead>
+<tbody>
+<tr><td><code>date_trunc('month', fecha)</code></td><td><code>DATE_TRUNC(fecha, MONTH)</code> (argumentos al revés)</td></tr>
+<tr><td><code>to_char(fecha, 'YYYY-MM')</code></td><td><code>FORMAT_DATE('%Y-%m', fecha)</code></td></tr>
+<tr><td><code>extract(isodow FROM fecha)</code></td><td><code>EXTRACT(DAYOFWEEK FROM fecha)</code> (1 = domingo)</td></tr>
+<tr><td><code>a / nullif(b, 0)</code></td><td><code>SAFE_DIVIDE(a, b)</code></td></tr>
+<tr><td><code>tabla</code></td><td><code>`proyecto.conjunto.tabla`</code>, con acentos graves</td></tr>
+<tr><td>Una CTE para filtrar un ranking</td><td><code>QUALIFY row_number() OVER (...) &lt;= 3</code>, sin CTE</td></tr>
+</tbody></table></div>
+
+<h2 id="cuentas">Otras formas gratuitas de aprender</h2>
+<ul>
+<li><a href="https://azure.microsoft.com/es-es/free/students/">Azure for Students</a>: crédito de 100 dólares para 12 meses, sin tarjeta, con el correo de la universidad. Microsoft Learn tiene rutas gratuitas de fundamentos de Azure y de datos.</li>
+<li><a href="https://www.skills.google/">Google Skills</a> (antes Cloud Skills Boost) y <a href="https://skillbuilder.aws/">AWS Skill Builder</a>: cursos oficiales, con una parte gratuita.</li>
+<li>Las certificaciones de fundamentos (por ejemplo, las de Azure o de datos de Microsoft) se pueden estudiar gratis; el examen se paga. Para una práctica pesan más tus proyectos, pero una certificación de fundamentos ayuda a pasar el primer filtro.</li>
+</ul>
+
+<h2 id="ejercicios">Ejercicios</h2>
+<div class="ejercicio">
+<p><span class="num-ej">1.</span> Carga <code>datos/tienda/detalle_pedido.csv</code>, <code>pedidos.csv</code> y <code>productos.csv</code> a un conjunto de datos tuyo en el sandbox (en el conjunto: <strong>Crear tabla</strong>, origen <strong>Subir</strong>, detectar esquema automáticamente).</p>
+</div>
+<div class="ejercicio">
+<p><span class="num-ej">2.</span> Traduce a BigQuery la consulta del top 3 de productos por categoría de la página de funciones de ventana, usando <code>QUALIFY</code>. Comprueba que da lo mismo que en PostgreSQL.</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql">SELECT pr.categoria,
+       pr.nombre,
+       SUM(d.cantidad * d.precio_unitario * (1 - d.descuento)) AS venta
+FROM `tu_proyecto.tienda.detalle_pedido` AS d
+JOIN `tu_proyecto.tienda.pedidos`   AS p  ON p.pedido_id = d.pedido_id
+JOIN `tu_proyecto.tienda.productos` AS pr ON pr.producto_id = d.producto_id
+WHERE p.estado = 'Entregado' AND p.fecha &gt;= '2026-01-01'
+GROUP BY pr.categoria, pr.nombre
+QUALIFY ROW_NUMBER() OVER (
+    PARTITION BY pr.categoria
+    ORDER BY SUM(d.cantidad * d.precio_unitario * (1 - d.descuento)) DESC
+) &lt;= 3
+ORDER BY pr.categoria, venta DESC;</code></pre>
+<p>Cambia <code>tu_proyecto.tienda</code> por el nombre de tu proyecto y tu conjunto de datos. Dentro de la ventana se repite la suma completa en vez de usar el alias <code>venta</code>: así funciona sin depender de si el motor acepta alias en ese lugar.</p>
+</details></div>
+<div class="ejercicio">
+<p><span class="num-ej">3.</span> Explora un conjunto de datos públicos que te interese y escribe tres preguntas que se puedan responder con él. Puede ser el comienzo de tu proyecto final.</p>
+</div>
+
+<h2 id="documentacion">Para profundizar</h2>
+<ul>
+<li><a href="https://cloud.google.com/bigquery/docs/sandbox">Entorno de pruebas de BigQuery</a> y <a href="https://cloud.google.com/bigquery/docs/reference/standard-sql/query-syntax">sintaxis de consultas de BigQuery</a>.</li>
+<li><a href="https://learn.microsoft.com/es-es/training/paths/microsoft-azure-fundamentals-describe-cloud-concepts/">Conceptos de nube</a>, ruta gratuita de Microsoft Learn.</li>
+<li><a href="https://aws.amazon.com/es/what-is-cloud-computing/">¿Qué es la computación en la nube?</a>, de AWS.</li>
+</ul>
+
+<div class="fin-pagina"><button class="marcar" type="button">Marcar como terminada</button></div>
+<nav class="anterior-siguiente" aria-label="Páginas anterior y siguiente"></nav>
+</main>
+<footer class="pie">Guía de estudio para prácticas de informática · Los datos de práctica son ficticios.</footer>
+</body>
+</html>

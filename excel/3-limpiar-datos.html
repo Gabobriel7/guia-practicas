@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="es" data-raiz="..">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Limpiar datos y Power Query · Guía de prácticas</title>
+<meta name="description" content="Diagnosticar y limpiar datos sucios en Excel: duplicados, textos inconsistentes, precios y fechas como texto, vacíos y valores atípicos, con fórmulas y con Power Query.">
+<link rel="icon" href="../assets/icono.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/estilo.css">
+<script>try{var t=JSON.parse(localStorage.getItem("guia-practicas:tema"));if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<script src="../assets/paginas.js" defer></script>
+<script src="../assets/guia.js" defer></script>
+</head>
+<body>
+<a class="saltar" href="#contenido">Saltar al contenido</a>
+<header class="barra">
+<button class="boton-barra menu-boton" type="button" aria-controls="menu" aria-expanded="false">Menú</button>
+<a class="marca" href="../index.html">Guía de <span>prácticas</span></a>
+<button class="boton-barra tema-boton" type="button" aria-label="Cambiar entre tema claro y oscuro">Tema</button>
+</header>
+<nav id="menu" class="menu" aria-label="Contenido de la guía"></nav>
+<main id="contenido" class="pagina">
+<p class="migas">Excel · 3 de 4</p>
+<h1>Limpiar datos y Power Query</h1>
+<p class="bajada">Los datos de una empresa casi nunca llegan limpios: vienen de sistemas antiguos, de planillas hechas a mano o de varias fuentes a la vez. Saber dejarlos usables, y explicar qué hiciste, es una de las tareas más reales de una práctica.</p>
+
+<div class="ficha">
+<div><strong>Tiempo</strong>5 horas</div>
+<div><strong>Necesitas</strong><code>datos/ventas_sucias.xlsx</code> en tu OneDrive</div>
+<div><strong>Al terminar sabrás</strong>Encontrar y corregir los problemas típicos, y dejar registro de cada uno</div>
+</div>
+<nav class="indice-pagina" aria-label="En esta página"></nav>
+
+<h2 id="archivo">El archivo</h2>
+<p><code>ventas_sucias.xlsx</code> simula lo que te podrían mandar el primer día: las ventas en tienda de octubre a diciembre de 2025 exportadas desde un sistema antiguo. Tiene <span data-valor="su_filas">5.605</span> filas en la hoja <code>Exportacion</code>, todo guardado como texto, y una hoja <code>Productos</code> con el maestro de productos. Los mismos datos están en <code>ventas_sucias.csv</code>, que limpiarás con Python en el <a href="../proyectos/3-limpieza-pandas.html">Proyecto 3</a>.</p>
+<aside class="clave"><strong>Tres reglas antes de tocar nada</strong>
+<p>1. Nunca limpies sobre el original: duplica la hoja y trabaja en la copia.</p>
+<p>2. No reemplaces columnas: agrega columnas limpias al lado, así siempre puedes comparar.</p>
+<p>3. Anota cada problema que encuentres y cuántas filas afecta. Ese registro también es parte del entregable.</p></aside>
+
+<h2 id="diagnostico">Paso 1: diagnosticar</h2>
+<p>Convierte los datos en tabla (Insertar, Tabla, con encabezados) y llámala <code>Sucias</code> desde la pestaña Diseño de tabla. Después revisa columna por columna con las flechas de filtro, que muestran todos los valores distintos. Vas a encontrar esto:</p>
+<div class="tabla"><table>
+<thead><tr><th>Columna</th><th>Problema</th></tr></thead>
+<tbody>
+<tr><td>Fecha</td><td>Tres formatos mezclados: <code>2025-10-01</code>, <code>01/10/2025</code> y <code>1-10-2025</code>.</td></tr>
+<tr><td>Sucursal</td><td>La misma ciudad escrita de varias formas: <code>VIÑA DEL MAR</code>, <code>Vina del Mar</code>, <code>␣viña del mar␣</code>.</td></tr>
+<tr><td>Producto</td><td>Espacios de más al final o dobles entre palabras.</td></tr>
+<tr><td>Categoria</td><td>Celdas vacías.</td></tr>
+<tr><td>Cantidad</td><td>Celdas vacías, números negativos y algunos valores absurdos (100, 200, 500).</td></tr>
+<tr><td>Precio Unitario</td><td>Como texto: <code>$12.990</code>, <code>12.990</code> o <code>12990</code>.</td></tr>
+<tr><td>Descuento</td><td>Cuatro formatos: <code>10%</code>, <code>0,1</code>, <code>0.1</code> o vacío.</td></tr>
+<tr><td>(filas completas)</td><td>Filas duplicadas.</td></tr>
+</tbody></table></div>
+<p>Para medir la variedad de una columna sin revisarla a mano, cuenta sus valores distintos:</p>
+<pre data-lenguaje="Excel"><code class="nohighlight">=FILAS(UNICOS(Sucias[Sucursal]))</code></pre>
+<p>Hay <span data-valor="su_variantes_sucursal">35</span> formas distintas de escribir 8 sucursales.</p>
+
+<h2 id="duplicados">Paso 2: quitar duplicados</h2>
+<p>Con una celda de la tabla seleccionada: <strong>Datos</strong>, <strong>Quitar duplicados</strong>, con todas las columnas marcadas. Excel avisa cuántas filas borró: deben ser <span data-valor="su_duplicadas">83</span>, y quedan <span data-valor="su_sin_duplicados">5.522</span>. Anótalo en tu registro.</p>
+<aside class="ojo"><strong>¿Duplicado o venta repetida?</strong>Dos filas idénticas en todo, incluido el número de pedido y la línea, son un error de exportación. Pero dos ventas del mismo producto, el mismo día y en la misma sucursal pueden ser compras reales de dos clientes distintos. Antes de borrar, pregúntate qué identifica de verdad a una fila. Aquí, la fila completa idéntica.</aside>
+
+<h2 id="textos">Paso 3: normalizar textos</h2>
+<h3>Productos</h3>
+<p><code>ESPACIOS</code> quita los espacios del inicio y del final y deja uno solo entre palabras. Agrega la columna <code>producto_limpio</code>:</p>
+<pre data-lenguaje="Excel"><code class="nohighlight">=ESPACIOS([@Producto])</code></pre>
+<h3>Sucursales: una clave para comparar</h3>
+<p>La idea es transformar cada variante en una <strong>clave</strong> comparable (minúsculas, sin espacios de más y sin tildes) y buscar esa clave en una tabla de equivalencias con el nombre oficial. En una hoja nueva crea una tabla <code>Equivalencias</code> con dos columnas y 8 filas:</p>
+<div class="tabla"><table>
+<thead><tr><th>clave</th><th>sucursal</th></tr></thead>
+<tbody>
+<tr><td>santiago</td><td>Santiago</td></tr><tr><td>maipu</td><td>Maipú</td></tr><tr><td>puente alto</td><td>Puente Alto</td></tr><tr><td>vina del mar</td><td>Viña del Mar</td></tr>
+<tr><td>concepcion</td><td>Concepción</td></tr><tr><td>la serena</td><td>La Serena</td></tr><tr><td>temuco</td><td>Temuco</td></tr><tr><td>antofagasta</td><td>Antofagasta</td></tr>
+</tbody></table></div>
+<p>Y en la tabla Sucias, la columna <code>sucursal_limpia</code>. <code>LET</code> da nombre a los pasos intermedios para que la fórmula se pueda leer:</p>
+<pre data-lenguaje="Excel"><code class="nohighlight">=LET(
+    t; MINUSC(ESPACIOS([@Sucursal]));
+    t1; SUSTITUIR(SUSTITUIR(SUSTITUIR(t;"á";"a");"é";"e");"í";"i");
+    t2; SUSTITUIR(SUSTITUIR(SUSTITUIR(t1;"ó";"o");"ú";"u");"ñ";"n");
+    BUSCARX(t2; Equivalencias[clave]; Equivalencias[sucursal]; "REVISAR"))</code></pre>
+<p>Si alguna fila queda en "REVISAR", es una variante que no previste. Ninguna debería quedar así. Es la misma técnica que vas a usar en pandas.</p>
+<h3>Categorías vacías</h3>
+<p>El producto sí está, así que la categoría se puede recuperar del maestro:</p>
+<pre data-lenguaje="Excel"><code class="nohighlight">=SI([@Categoria]=""; BUSCARX([@producto_limpio]; Productos[nombre]; Productos[categoria]; "REVISAR"); [@Categoria])</code></pre>
+<p>Se completan <span data-valor="su_categoria_vacia">450</span> categorías. Por eso se limpia primero el nombre del producto: con un espacio de más, BUSCARX no lo encontraría.</p>
+
+<h2 id="numeros">Paso 4: números y fechas guardados como texto</h2>
+<h3>Precio</h3>
+<p>Columna <code>precio_num</code>:</p>
+<pre data-lenguaje="Excel"><code class="nohighlight">=VALOR(SUSTITUIR(SUSTITUIR([@[Precio Unitario]];"$";"");".";""))</code></pre>
+<p>Primero se quitan el signo peso y los puntos de miles, y después <code>VALOR</code> convierte el texto en número. Fíjate en los dobles corchetes: <code>[@[Precio Unitario]]</code>, porque el nombre de la columna tiene un espacio.</p>
+<h3>Descuento</h3>
+<p>Columna <code>descuento_num</code>:</p>
+<pre data-lenguaje="Excel"><code class="nohighlight">=LET(d; ESPACIOS([@Descuento]);
+    SI(d=""; 0;
+    SI(DERECHA(d;1)="%"; VALOR(SUSTITUIR(d;"%";""))/100;
+    VALOR(SUSTITUIR(d;".";",")))))</code></pre>
+<p>Vacío es 0. Si termina en %, se divide por 100. Si no, se cambia el punto por coma antes de convertir, porque en un Excel configurado para Chile la coma es el decimal. En un Excel en inglés sería al revés: la limpieza de números siempre depende de la configuración regional.</p>
+<h3>Fecha</h3>
+<p>Columna <code>fecha_limpia</code>:</p>
+<pre data-lenguaje="Excel"><code class="nohighlight">=LET(p; DIVIDIRTEXTO(SUSTITUIR([@Fecha];"/";"-"); "-");
+    a; VALOR(INDICE(p;1;1)); b; VALOR(INDICE(p;1;2)); c; VALOR(INDICE(p;1;3));
+    SI(a&gt;31; FECHA(a;b;c); FECHA(c;b;a)))</code></pre>
+<p>Primero se unifica el separador. Después se corta la fecha en tres partes. Si la primera parte es mayor que 31, es el año (formato año-mes-día); si no, es el día. Dale formato de fecha a la columna y fíjate que ahora quede alineada a la derecha, señal de que Excel la entiende como fecha.</p>
+
+<h2 id="cantidades">Paso 5: cantidades vacías, negativas y atípicas</h2>
+<p>Estos casos no se "arreglan": se clasifican y se decide qué hacer con cada uno. Agrega dos columnas:</p>
+<pre data-lenguaje="Excel"><code class="nohighlight">cantidad_num:  =SI([@Cantidad]=""; ""; VALOR([@Cantidad]))
+
+estado_fila:   =SI.CONJUNTO([@cantidad_num]=""; "Sin cantidad";
+                            [@cantidad_num]&lt;0;  "Devolución";
+                            [@cantidad_num]&gt;60; "Revisar";
+                            VERDADERO;          "OK")</code></pre>
+<p>Con <code>CONTAR.SI</code> sobre <code>estado_fila</code> deberías obtener <span data-valor="su_cantidad_vacia">88</span> sin cantidad, <span data-valor="su_negativas">56</span> devoluciones, <span data-valor="su_atipicas">16</span> para revisar y <span data-valor="su_filas_limpias">5.362</span> OK.</p>
+<ul>
+<li><strong>Sin cantidad:</strong> sin ese dato no se puede calcular la venta. Se apartan y se informan.</li>
+<li><strong>Devolución:</strong> el sistema antiguo registraba las devoluciones como cantidades negativas. No son ventas: se separan para analizarlas aparte.</li>
+<li><strong>Revisar:</strong> en los datos reales, ninguna línea pasa de 60 unidades, y estas son 100, 200 o 500. Parece un error de tipeo (un 1 o un 2 con dos ceros de más), pero eso es una suposición. Se apartan y se consultan con el área que generó el dato. Nunca se corrigen en silencio.</li>
+</ul>
+
+<h2 id="cuadrar">Paso 6: calcular y cuadrar</h2>
+<pre data-lenguaje="Excel"><code class="nohighlight">monto:  =SI([@estado_fila]="OK"; [@cantidad_num]*[@precio_num]*(1-[@descuento_num]); 0)</code></pre>
+<p>La suma de <code>monto</code> debe dar <span data-valor="su_venta_limpia">$155.824.914</span>, y Santiago debe aportar <span data-valor="su_santiago">$28.515.413</span>. Ahora, el paso que separa un trabajo bueno de uno muy bueno: <strong>cuadrar contra una fuente confiable</strong>. Según la base de datos, en ese periodo hubo <span data-valor="su_verdad_lineas">5.522</span> líneas de venta en tienda por <span data-valor="su_verdad_venta">$160.459.445</span>. Tú tienes <span data-valor="su_filas_limpias">5.362</span> filas OK más <span data-valor="su_apartadas">160</span> apartadas, que suman exactamente esas líneas. La diferencia de venta está explicada por las filas apartadas. Eso es lo que escribes en tu informe.</p>
+
+<h2 id="power-query">Power Query: la misma limpieza, repetible</h2>
+<p>Las fórmulas funcionan, pero si el mes que viene llega otra exportación igual de sucia, tendrías que repetir todo. <strong>Power Query</strong> (en Excel: Datos, Obtener datos) graba cada paso de limpieza y lo vuelve a aplicar con un clic en <strong>Actualizar</strong>. Es el mismo motor que usa Power BI, así que aprenderlo una vez sirve para los dos.</p>
+<p>Los pasos de esta página en Power Query serían:</p>
+<div class="tabla"><table>
+<thead><tr><th>Paso</th><th>Dónde está en el editor</th></tr></thead>
+<tbody>
+<tr><td>Usar la primera fila como encabezado</td><td>Inicio, Usar la primera fila como encabezado</td></tr>
+<tr><td>Quitar duplicados</td><td>Inicio, Quitar filas, Quitar duplicados</td></tr>
+<tr><td>Quitar espacios</td><td>Transformar, Formato, Recortar</td></tr>
+<tr><td>Unificar variantes</td><td>Transformar, Reemplazar los valores, o combinar con una tabla de equivalencias</td></tr>
+<tr><td>Completar la categoría</td><td>Inicio, Combinar consultas (es un JOIN con la tabla Productos)</td></tr>
+<tr><td>Texto a número o fecha</td><td>Clic derecho en la columna, Cambiar tipo, Usar configuración regional</td></tr>
+<tr><td>Separar las devoluciones</td><td>Filtrar la columna cantidad, o Agregar columna condicional</td></tr>
+</tbody></table></div>
+<p>Cada paso queda en la lista <strong>Pasos aplicados</strong>, a la derecha, y por detrás se escribe en un lenguaje llamado M. No necesitas escribirlo, pero conviene reconocerlo:</p>
+<pre data-lenguaje="M (Power Query)"><code class="nohighlight">let
+    Origen = Excel.CurrentWorkbook(){[Name = "Sucias"]}[Content],
+    SinDuplicados = Table.Distinct(Origen),
+    Recortado = Table.TransformColumns(SinDuplicados, {{"Producto", Text.Trim}, {"Sucursal", Text.Trim}}),
+    Minusculas = Table.TransformColumns(Recortado, {{"Sucursal", Text.Lower}})
+in
+    Minusculas</code></pre>
+<aside class="nota"><strong>¿Tu Excel para la web tiene Power Query?</strong>Microsoft permite ver y actualizar consultas en todos los planes, pero crear o editar consultas en el navegador depende del plan de tu cuenta. Si en Datos no ves Obtener datos, practica Power Query en <a href="../power-bi/2-modelo.html">Power BI</a>, donde es el primer paso de cualquier informe, o en un computador con Excel de escritorio.</aside>
+
+<h2 id="macros">¿Y las macros?</h2>
+<p>Las macros en VBA automatizan Excel de escritorio y aparecen en solo 2 de los 179 avisos. No funcionan en el navegador. Hoy la automatización se hace más con Power Query, con Python (que ves en el <a href="../proyectos/4-reporte-automatico.html">Proyecto 4</a>) o con Power Automate. Si una práctica te pide VBA, con tu base de programación lo aprendes en pocos días.</p>
+
+<h2 id="registro">El registro de limpieza</h2>
+<p>Termina con una hoja <code>Registro</code> que alguien pueda leer sin abrir las fórmulas:</p>
+<div class="tabla"><table>
+<thead><tr><th>Problema</th><th class="num">Filas</th><th>Qué se hizo</th></tr></thead>
+<tbody>
+<tr><td>Filas duplicadas</td><td class="num"><span data-valor="su_duplicadas">83</span></td><td>Eliminadas</td></tr>
+<tr><td>Sucursal escrita de varias formas</td><td class="num"><span data-valor="su_variantes_sucursal">35</span> variantes</td><td>Unificadas en 8 con tabla de equivalencias</td></tr>
+<tr><td>Categoría vacía</td><td class="num"><span data-valor="su_categoria_vacia">450</span></td><td>Completada desde el maestro de productos</td></tr>
+<tr><td>Cantidad vacía</td><td class="num"><span data-valor="su_cantidad_vacia">88</span></td><td>Apartadas; se consulta al área de sistemas</td></tr>
+<tr><td>Cantidad negativa (devolución)</td><td class="num"><span data-valor="su_negativas">56</span></td><td>Separadas en una tabla de devoluciones</td></tr>
+<tr><td>Cantidad mayor a 60</td><td class="num"><span data-valor="su_atipicas">16</span></td><td>Apartadas para revisar; posible error de tipeo</td></tr>
+</tbody></table></div>
+
+<h2 id="documentacion">Para profundizar</h2>
+<ul>
+<li><a href="https://support.microsoft.com/es-es/office/acerca-de-power-query-en-excel-7104fbee-9e62-4cb9-a02e-5bfb1a6c536a">Acerca de Power Query en Excel</a> y <a href="https://support.microsoft.com/es-es/excel/use-power-query-in-excel-for-the-web">Power Query en Excel para la web</a>.</li>
+<li><a href="https://learn.microsoft.com/es-es/power-query/power-query-what-is-power-query">¿Qué es Power Query?</a>, en Microsoft Learn.</li>
+<li><a href="https://support.microsoft.com/es-es/office/funci%C3%B3n-let-34842dd8-b92b-4d3f-b325-b8b8f9908999">Función LET</a> y <a href="https://support.microsoft.com/es-es/office/funci%C3%B3n-dividirtexto-b1ca414e-4c21-4ca0-b1b7-bdecace8a6e7">función DIVIDIRTEXTO</a>.</li>
+</ul>
+
+<div class="fin-pagina"><button class="marcar" type="button">Marcar como terminada</button></div>
+<nav class="anterior-siguiente" aria-label="Páginas anterior y siguiente"></nav>
+</main>
+<footer class="pie">Guía de estudio para prácticas de informática · Los datos de práctica son ficticios.</footer>
+</body>
+</html>

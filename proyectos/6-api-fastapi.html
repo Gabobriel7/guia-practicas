@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="es" data-raiz="..">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proyecto 6: tu propia API con FastAPI · Guía de prácticas</title>
+<meta name="description" content="Proyecto de portafolio: API REST de solo lectura con FastAPI y PostgreSQL, con parámetros validados, códigos de estado correctos, documentación automática y pruebas con pytest.">
+<link rel="icon" href="../assets/icono.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/estilo.css">
+<script>try{var t=JSON.parse(localStorage.getItem("guia-practicas:tema"));if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" defer></script>
+<script src="../assets/paginas.js" defer></script>
+<script src="../assets/guia.js" defer></script>
+</head>
+<body>
+<a class="saltar" href="#contenido">Saltar al contenido</a>
+<header class="barra">
+<button class="boton-barra menu-boton" type="button" aria-controls="menu" aria-expanded="false">Menú</button>
+<a class="marca" href="../index.html">Guía de <span>prácticas</span></a>
+<button class="boton-barra tema-boton" type="button" aria-label="Cambiar entre tema claro y oscuro">Tema</button>
+</header>
+<nav id="menu" class="menu" aria-label="Contenido de la guía"></nav>
+<main id="contenido" class="pagina">
+<p class="migas">Complementos · 4 de 6 · Proyecto</p>
+<h1>Proyecto 6: tu propia API con FastAPI</h1>
+<p class="bajada">El proyecto para el camino de desarrollo: una API que entrega datos de la tienda a otras aplicaciones, con validación, errores bien manejados y pruebas automáticas. Usa el Python y el SQL que ya sabes.</p>
+
+<div class="ficha">
+<div><strong>Tiempo</strong>8 a 10 horas</div>
+<div><strong>Necesitas</strong><a href="../complementos/apis.html">APIs y JSON</a>, SQL y Python</div>
+<div><strong>Demuestra</strong>Desarrollo backend, APIs REST, seguridad básica y pruebas</div>
+</div>
+<nav class="indice-pagina" aria-label="En esta página"></nav>
+
+<h2 id="encargo">El encargo</h2>
+<div class="ejercicio">
+<p><strong>De:</strong> Equipo de desarrollo de la app<br><strong>Para:</strong> practicante</p>
+<p>La app móvil necesita mostrar el catálogo y un resumen de ventas para los jefes de tienda, pero no puede conectarse directo a la base de datos. Necesitamos una API de solo lectura, documentada, que valide lo que le piden y responda errores claros. Que tenga pruebas, porque la vamos a ir cambiando.</p>
+</div>
+<p>"No puede conectarse directo a la base" es la razón de ser de una API: la base queda protegida detrás y cada aplicación solo ve lo que la API decide mostrar.</p>
+
+<h2 id="fastapi">Por qué FastAPI</h2>
+<p>FastAPI es un framework de Python para construir APIs. Aparece en avisos de práctica junto a Python, y tiene tres ventajas para aprender: con las anotaciones de tipo (<code>limite: int</code>) valida solo los datos que llegan, genera la documentación interactiva sin que escribas nada, y su documentación oficial está en español.</p>
+<pre><code class="language-bash">mkdir -p ~/Proyectos/api-copihue &amp;&amp; cd ~/Proyectos/api-copihue
+python -m venv .venv &amp;&amp; source .venv/bin/activate.fish
+pip install "fastapi[standard]" "psycopg[binary]" pytest</code></pre>
+
+<h2 id="rutas">Las rutas de la API</h2>
+<div class="tabla"><table>
+<thead><tr><th>Método y ruta</th><th>Qué devuelve</th><th>Errores</th></tr></thead>
+<tbody>
+<tr><td><code>GET /salud</code></td><td><code>{"estado": "ok"}</code> si la base responde</td><td></td></tr>
+<tr><td><code>GET /productos?categoria=Jardín&amp;limite=20</code></td><td>Lista de productos, con filtro opcional</td><td>422 si el límite está fuera de 1 a 100</td></tr>
+<tr><td><code>GET /productos/{id}</code></td><td>Un producto</td><td>404 si no existe</td></tr>
+<tr><td><code>GET /ventas/resumen?desde=...&amp;hasta=...</code></td><td>Venta, pedidos y ticket del rango</td><td>400 si el rango está invertido</td></tr>
+</tbody></table></div>
+<p>En <code>/productos/{id}</code> el dato va en la ruta (<em>parámetro de ruta</em>) porque identifica un recurso. En <code>/productos?categoria=...</code> va después del <code>?</code> (<em>parámetro de consulta</em>) porque filtra una lista. Es la convención REST.</p>
+
+<h2 id="pasos">Los pasos</h2>
+<h3>1. La primera ruta</h3>
+<pre><code class="language-python">from fastapi import FastAPI
+
+app = FastAPI(title="API de Comercial Copihue")
+
+
+@app.get("/salud")
+def salud():
+    """
+    Inputs: ninguno.
+    Return: {"estado": "ok"}.
+    Qué hace: ruta para comprobar que la API está funcionando.
+    """
+    return {"estado": "ok"}</code></pre>
+<p>Levántala con <code>fastapi dev main.py</code> y abre <code>http://127.0.0.1:8000/docs</code>: aparece la documentación interactiva, donde puedes probar cada ruta con el botón "Try it out". El modo <code>dev</code> reinicia la API sola cada vez que guardas el archivo.</p>
+
+<h3>2. Consultar la base con parámetros</h3>
+<pre><code class="language-python">import psycopg
+from psycopg.rows import dict_row
+
+DSN = "host=localhost port=5432 dbname=tienda user=postgres password=practica"
+
+
+def consultar(sql, parametros=None):
+    """
+    Inputs: sql (str) con marcadores %(nombre)s y parametros (dict o None).
+    Return: lista de diccionarios, uno por fila.
+    Qué hace: abre una conexión, ejecuta con parámetros y la cierra.
+    """
+    with psycopg.connect(DSN, row_factory=dict_row) as conexion:
+        return conexion.execute(sql, parametros or {}).fetchall()</code></pre>
+<p><code>dict_row</code> hace que cada fila sea un diccionario, que FastAPI convierte en JSON sin más trabajo. Los valores van siempre como parámetros (<code>%(categoria)s</code>), por la misma razón que en el <a href="4-reporte-automatico.html#pasos">Proyecto 4</a>: evitar la inyección SQL. En una API pública esto ya no es teoría: cualquiera puede escribir lo que quiera en la URL.</p>
+<aside class="ojo"><strong>La clave de la base</strong>En la solución de referencia se lee de una variable de entorno (<code>DB_DSN</code>) y, si no existe, usa la base local de práctica. En un proyecto real va en <code>.env</code>, y la API se conecta con un usuario de solo lectura como el de <a href="../sql/6-crear-y-modificar.html#permisos">la página 6 de SQL</a>.</aside>
+
+<h3>3. Modelos de respuesta y validación</h3>
+<p>Con Pydantic defines la forma de cada respuesta. FastAPI la usa para validar lo que devuelves y para documentarlo:</p>
+<pre><code class="language-python">from fastapi import HTTPException, Query
+from pydantic import BaseModel
+
+
+class Producto(BaseModel):
+    """Un producto del catálogo, como lo devuelve la API."""
+    producto_id: int
+    sku: str
+    nombre: str
+    categoria: str
+    precio_lista: int
+    activo: bool
+
+
+@app.get("/productos/{producto_id}", response_model=Producto)
+def obtener_producto(producto_id: int):
+    """
+    Inputs: producto_id (int) desde la ruta.
+    Return: el producto, o un error 404 si no existe.
+    Qué hace: responde con el código HTTP correcto cuando no hay resultado.
+    """
+    filas = consultar("SELECT producto_id, sku, nombre, categoria, precio_lista, activo "
+                      "FROM productos WHERE producto_id = %(id)s", {"id": producto_id})
+    if not filas:
+        raise HTTPException(status_code=404, detail="Producto no encontrado")
+    return filas[0]</code></pre>
+<p>Para el límite de la lista, <code>limite: int = Query(20, ge=1, le=100)</code> declara un valor por defecto de 20 y un rango permitido. Si alguien pide 500, FastAPI responde 422 sin que escribas un <code>if</code>.</p>
+
+<h3>4. Probar a mano</h3>
+<p>Con la API levantada, desde otra terminal:</p>
+<pre><code class="language-bash">curl -s http://127.0.0.1:8000/productos/1
+curl -s "http://127.0.0.1:8000/ventas/resumen?desde=2026-11-01&amp;hasta=2026-11-30"
+curl -s http://127.0.0.1:8000/productos/9999</code></pre>
+<p>Respuestas esperadas, tomadas de la solución de referencia funcionando:</p>
+<pre class="salida"><code class="nohighlight">{"producto_id":1,"sku":"HER-ELE-001","nombre":"Taladro percutor 650W","categoria":"Herramientas","precio_lista":39990,"activo":true}
+{"desde":"2026-11-01","hasta":"2026-11-30","venta":77363837.5,"pedidos":1119,"ticket_promedio":69136.58400357462}
+{"detail":"Producto no encontrado"}</code></pre>
+<p>El resumen de noviembre coincide con el reporte automático del Proyecto 4 y con el Excel del Proyecto 2. Tres herramientas, el mismo número: así se valida.</p>
+
+<h3>5. Pruebas automáticas</h3>
+<p>Con <code>TestClient</code>, las pruebas llaman a la API en memoria, sin levantar un servidor. Cada prueba es una función que empieza con <code>test_</code> y usa <code>assert</code>:</p>
+<pre><code class="language-python">from fastapi.testclient import TestClient
+
+from main import app
+
+cliente = TestClient(app)
+
+
+def test_producto_inexistente_da_404():
+    """
+    Inputs: ninguno.
+    Return: None (falla si algo no se cumple).
+    Qué hace: un id que no existe debe responder 404, no un error del servidor.
+    """
+    assert cliente.get("/productos/9999").status_code == 404
+
+
+def test_resumen_de_noviembre():
+    """
+    Inputs: ninguno.
+    Return: None.
+    Qué hace: los indicadores de noviembre de 2026 deben coincidir con los del Proyecto 4.
+    """
+    datos = cliente.get("/ventas/resumen", params={"desde": "2026-11-01", "hasta": "2026-11-30"}).json()
+    assert round(datos["venta"]) == 77363838
+    assert datos["pedidos"] == 1119</code></pre>
+<p>Se corren con <code>pytest -v</code>. La solución de referencia tiene seis pruebas: salud, filtro por categoría, 404, 422, el resumen de noviembre y el rango invertido. Todas pasan:</p>
+<pre class="salida"><code class="nohighlight">test_main.py::test_salud PASSED
+test_main.py::test_filtrar_productos_por_categoria PASSED
+test_main.py::test_producto_inexistente_da_404 PASSED
+test_main.py::test_limite_fuera_de_rango_da_422 PASSED
+test_main.py::test_resumen_de_noviembre PASSED
+test_main.py::test_rango_invertido_da_400 PASSED
+============================== 6 passed</code></pre>
+<p>Las pruebas son lo que permite cambiar código sin miedo: si rompes algo, te enteras al instante y no cuando reclama un usuario.</p>
+
+<h2 id="readme">El README</h2>
+<p>Para una API, el README explica cómo levantarla, qué rutas tiene (con un ejemplo de petición y respuesta para cada una), cómo correr las pruebas y qué decisiones tomaste: solo lectura, parámetros siempre en las consultas, códigos de estado. Agrega una captura de <code>/docs</code>.</p>
+
+<h2 id="calidad">Revisión antes de publicar</h2>
+<ul class="lista-check">
+<li><input type="checkbox" id="p6-c1" data-check="p6-c1"><label for="p6-c1">Las cuatro rutas funcionan y aparecen documentadas en <code>/docs</code>.</label></li>
+<li><input type="checkbox" id="p6-c2" data-check="p6-c2"><label for="p6-c2">Ninguna consulta arma el SQL pegando texto: todo va con parámetros.</label></li>
+<li><input type="checkbox" id="p6-c3" data-check="p6-c3"><label for="p6-c3">Los errores responden 400, 404 o 422 según corresponda, nunca 500.</label></li>
+<li><input type="checkbox" id="p6-c4" data-check="p6-c4"><label for="p6-c4"><code>pytest</code> pasa completo.</label></li>
+<li><input type="checkbox" id="p6-c5" data-check="p6-c5"><label for="p6-c5">La clave de la base no está en el repositorio.</label></li>
+</ul>
+
+<h2 id="mas">Para subir el nivel</h2>
+<ul>
+<li><strong>Una ruta POST</strong> que cree registros en una tabla del esquema <code>practica</code>, validando el cuerpo con un modelo Pydantic y respondiendo 201.</li>
+<li><strong>Un Dockerfile</strong> para que la API corra en un contenedor, igual que tu PostgreSQL. Docker aparece en el 7% de los avisos de desarrollo.</li>
+<li><strong>Integración continua:</strong> un flujo de GitHub Actions que corra <code>pytest</code> en cada push. Así tu repositorio muestra la marca verde de pruebas que pasan.</li>
+</ul>
+<p>La solución de referencia completa está en <a href="https://github.com/Gabobriel7/guia-practicas/tree/main/soluciones/proyecto-6-api"><code>soluciones/proyecto-6-api/</code></a>.</p>
+
+<h2 id="entrevista">Cómo contarlo en una entrevista</h2>
+<blockquote class="nota"><p>"Hice una API REST con FastAPI sobre una base PostgreSQL. Tiene rutas para el catálogo y para indicadores de venta. Validé los parámetros con los tipos de FastAPI, devuelvo los códigos de estado correctos (404 si no existe, 400 si el rango está mal, 422 si un parámetro no es válido) y todas las consultas usan parámetros para evitar inyección SQL. Escribí pruebas con pytest, incluida una que compara el resumen de ventas con el de un reporte que hice antes, para asegurar que los números calcen."</p></blockquote>
+
+<h2 id="documentacion">Para profundizar</h2>
+<ul>
+<li><a href="https://fastapi.tiangolo.com/es/tutorial/">Tutorial oficial de FastAPI</a>, en español.</li>
+<li><a href="https://www.psycopg.org/psycopg3/docs/basic/usage.html">Uso básico de psycopg 3</a>.</li>
+<li><a href="https://docs.pytest.org/en/stable/getting-started.html">Primeros pasos con pytest</a>.</li>
+</ul>
+
+<div class="fin-pagina"><button class="marcar" type="button">Marcar como terminada</button></div>
+<nav class="anterior-siguiente" aria-label="Páginas anterior y siguiente"></nav>
+</main>
+<footer class="pie">Guía de estudio para prácticas de informática · Los datos de práctica son ficticios.</footer>
+</body>
+</html>

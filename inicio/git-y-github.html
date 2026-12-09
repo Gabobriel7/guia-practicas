@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="es" data-raiz="..">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Git y GitHub para tu portafolio · Guía de prácticas</title>
+<meta name="description" content="El flujo de Git que vas a usar en cada proyecto, .gitignore para proyectos de datos, secretos, archivos grandes, ramas, README, perfil de GitHub y GitHub Pages.">
+<link rel="icon" href="../assets/icono.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/estilo.css">
+<script>try{var t=JSON.parse(localStorage.getItem("guia-practicas:tema"));if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" defer></script>
+<script src="../assets/paginas.js" defer></script>
+<script src="../assets/guia.js" defer></script>
+</head>
+<body>
+<a class="saltar" href="#contenido">Saltar al contenido</a>
+<header class="barra">
+<button class="boton-barra menu-boton" type="button" aria-controls="menu" aria-expanded="false">Menú</button>
+<a class="marca" href="../index.html">Guía de <span>prácticas</span></a>
+<button class="boton-barra tema-boton" type="button" aria-label="Cambiar entre tema claro y oscuro">Tema</button>
+</header>
+<nav id="menu" class="menu" aria-label="Contenido de la guía"></nav>
+<main id="contenido" class="pagina">
+<p class="migas">Empezar · 4 de 4</p>
+<h1>Git y GitHub para tu portafolio</h1>
+<p class="bajada">Git aparece en el 44% de las prácticas de desarrollo, y GitHub es tu vitrina en todas: es donde un reclutador ve que sabes hacer lo que dice tu CV. Aquí está el flujo que vas a repetir en cada proyecto de la guía.</p>
+
+<div class="ficha">
+<div><strong>Tiempo</strong>2 horas, y después cinco minutos por proyecto</div>
+<div><strong>Necesitas</strong><code>git</code> y <code>gh</code> configurados (ya los tienes)</div>
+<div><strong>Al terminar sabrás</strong>Publicar un proyecto ordenado, sin datos ni claves de más</div>
+</div>
+<nav class="indice-pagina" aria-label="En esta página"></nav>
+
+<h2 id="repaso">Repaso en un párrafo</h2>
+<p>Git guarda el historial de una carpeta (el <strong>repositorio</strong>) como una serie de fotos llamadas <strong>commits</strong>. Primero eliges qué cambios entran en la foto (<code>git add</code>, el área de preparación) y después la tomas con un mensaje (<code>git commit</code>). GitHub es un servidor donde subes ese historial (<code>git push</code>) para respaldarlo y mostrarlo. Una <strong>rama</strong> es una línea de trabajo paralela que después se une a la principal.</p>
+
+<h2 id="flujo">El flujo de cada día</h2>
+<pre><code class="language-bash">git status                  # qué cambió
+git add consultas/02_sucursales.sql
+git commit -m "Agrega ranking de sucursales y cumplimiento de metas"
+git push                    # sube a GitHub</code></pre>
+<p><code>git status</code> es el comando más importante: córrelo antes de cada <code>add</code> y cada <code>commit</code>. Te dice qué archivos cambiaron y cuáles van a entrar en la foto.</p>
+<h3>Buenos mensajes de commit</h3>
+<ul>
+<li>Dicen <em>qué</em> cambió y, si no es obvio, <em>por qué</em>: "Corrige el ticket promedio: contaba líneas en vez de pedidos".</li>
+<li>Uno por cambio lógico, no uno gigante al final del día. Un historial con pasos claros también es parte del portafolio.</li>
+<li>Evita "cambios", "arreglos" o "asdf": dentro de un mes no sabrás qué contienen.</li>
+</ul>
+
+<h2 id="nuevo">Publicar un proyecto nuevo</h2>
+<p>Con la CLI de GitHub (<code>gh</code>), un proyecto local se publica con un comando:</p>
+<pre><code class="language-bash">cd ~/Proyectos/analisis-ventas-sql
+git init
+git add .
+git commit -m "Primera versión del análisis de ventas"
+gh repo create analisis-ventas-sql --public --source . --push --description "Diagnóstico comercial en SQL (PostgreSQL)"</code></pre>
+<p><code>--public</code> lo deja visible para cualquiera, que es lo que quieres en un portafolio. Usa <code>--private</code> para lo que no quieras mostrar.</p>
+
+<h2 id="gitignore">.gitignore: lo que nunca debe subir</h2>
+<p>El archivo <code>.gitignore</code> lista lo que Git debe ignorar. Créalo <strong>antes</strong> del primer commit; si algo ya se subió, ignorarlo después no lo borra del historial. Para un proyecto de datos con Python:</p>
+<pre><code class="language-plaintext"># Entorno virtual y cachés de Python
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+
+# Claves y configuración local
+.env
+
+# Datos pesados o privados (sube una muestra pequeña si hace falta)
+datos/crudos/
+*.parquet
+
+# Archivos del sistema y del editor
+.DS_Store
+.vscode/</code></pre>
+
+<h2 id="secretos">Contraseñas y claves: nunca en el código</h2>
+<p>Una contraseña escrita en un archivo que subes a GitHub es pública, aunque la borres en el commit siguiente: queda en el historial. Hay programas que recorren GitHub buscando claves filtradas en minutos.</p>
+<ol class="pasos">
+<li>Pon las claves en un archivo <code>.env</code> que está en el <code>.gitignore</code>:
+<pre><code class="language-plaintext">DB_URL=postgresql+psycopg://postgres:practica@localhost:5432/tienda</code></pre></li>
+<li>Léelas desde el código con una variable de entorno (con <code>pip install python-dotenv</code>):
+<pre><code class="language-python">import os
+from dotenv import load_dotenv
+
+load_dotenv()
+url = os.environ["DB_URL"]</code></pre></li>
+<li>Sube un <code>.env.ejemplo</code> con los nombres de las variables pero sin valores reales, para que otros sepan qué configurar.</li>
+</ol>
+<aside class="mal"><strong>Si ya subiste una clave</strong>Cámbiala de inmediato en el servicio correspondiente: considérala robada. Borrarla del repositorio no basta.</aside>
+
+<h2 id="pesados">Archivos grandes</h2>
+<p>GitHub rechaza archivos de más de 100 MB y avisa desde los 50 MB. Para un portafolio casi nunca necesitas subir datos pesados: sube una muestra, un script que descargue los datos originales, o el enlace a la fuente. Si de verdad necesitas versionar archivos grandes, existe Git LFS, que guarda el archivo aparte y deja un puntero en el repositorio.</p>
+
+<h2 id="ramas">Ramas y pull requests, aunque trabajes solo</h2>
+<p>En una empresa nadie trabaja directo sobre la rama principal: se crea una rama, se hacen los cambios y se abre un <em>pull request</em> para que otra persona los revise antes de unirlos. Practicarlo en tus proyectos te deja listo para el primer día.</p>
+<pre><code class="language-bash">git switch -c analisis-clientes        # crea la rama y se cambia a ella
+# ... trabajas y haces commits ...
+git push -u origin analisis-clientes
+gh pr create --fill                     # abre el pull request en GitHub
+gh pr merge --squash --delete-branch    # lo une a main y borra la rama</code></pre>
+<p>Después vuelve a main y trae lo unido con <code>git switch main</code> y <code>git pull</code>.</p>
+
+<h2 id="readme">Un README que se lee en un minuto</h2>
+<p>Quien revisa tu GitHub para una práctica le dedica uno o dos minutos a cada proyecto. El README tiene que responder rápido: qué problema resolviste, con qué, qué encontraste y cómo se ejecuta. El <a href="../proyectos/1-sql-ventas.html#informe">Proyecto 1</a> trae una plantilla completa. Lo esencial:</p>
+<ul>
+<li>Una frase de qué es, arriba de todo.</li>
+<li>Resultados con números, antes que los detalles técnicos.</li>
+<li>Una imagen si hay algo visual: un gráfico o una captura del dashboard.</li>
+<li>Cómo reproducirlo, paso a paso.</li>
+<li>Herramientas usadas, con nombres claros (los reclutadores buscan palabras como "SQL", "Python", "Power BI").</li>
+</ul>
+
+<h2 id="perfil">Tu perfil de GitHub</h2>
+<ol class="pasos">
+<li><strong>Foto y bio</strong>: una línea como "Estudiante de Ingeniería Civil Informática · SQL, Python, Power BI".</li>
+<li><strong>README de perfil</strong>: crea un repositorio con el mismo nombre que tu usuario; su README aparece en tu perfil. Cuenta en tres líneas qué estudias, qué te interesa y tus proyectos destacados.</li>
+<li><strong>Repositorios fijados</strong>: en tu perfil, "Customize your pins", elige los 4 a 6 mejores. Los proyectos de esta guía son buenos candidatos.</li>
+<li><strong>Repositorios ordenados</strong>: descripción corta y temas (<em>topics</em>) en cada uno; archiva o deja privados los que no quieras mostrar.</li>
+</ol>
+
+<h2 id="pages">GitHub Pages: publicar una página</h2>
+<p>Esta misma guía está publicada con GitHub Pages: GitHub sirve como sitio web los archivos HTML de un repositorio. Es gratis en repositorios públicos y sirve para mostrar un informe, un dashboard exportado o una página de portafolio.</p>
+<pre><code class="language-bash"># En un repositorio público que tenga un index.html en la raíz:
+gh api -X POST repos/TU_USUARIO/TU_REPO/pages -f "source[branch]=main" -f "source[path]=/"</code></pre>
+<p>También se activa desde la web: <strong>Settings</strong>, <strong>Pages</strong>, elegir la rama <code>main</code>. En uno o dos minutos queda en <code>https://tu-usuario.github.io/tu-repo/</code>. Un archivo vacío llamado <code>.nojekyll</code> en la raíz evita que GitHub procese los archivos antes de publicarlos.</p>
+
+<h2 id="ejercicio">Ejercicio</h2>
+<div class="ejercicio">
+<p>Crea el repositorio del Proyecto 1 ahora, aunque esté vacío: carpeta, <code>.gitignore</code>, un README de una línea, primer commit y publicación con <code>gh repo create</code>. Después revisa en github.com que se vea bien. Así, cuando llegues al proyecto, solo te queda trabajar.</p>
+</div>
+
+<h2 id="documentacion">Para profundizar</h2>
+<ul>
+<li><a href="https://git-scm.com/book/es/v2">Pro Git</a>, el libro oficial de Git, gratis y en español.</li>
+<li><a href="https://docs.github.com/es/get-started">Documentación de GitHub en español</a>.</li>
+<li><a href="https://docs.github.com/es/pages">GitHub Pages</a> y <a href="https://docs.github.com/es/account-and-profile/setting-up-and-managing-your-github-profile/customizing-your-profile/managing-your-profile-readme">README de perfil</a>.</li>
+<li><a href="https://cli.github.com/manual/">Manual de la CLI <code>gh</code></a>.</li>
+</ul>
+
+<div class="fin-pagina"><button class="marcar" type="button">Marcar como terminada</button></div>
+<nav class="anterior-siguiente" aria-label="Páginas anterior y siguiente"></nav>
+</main>
+<footer class="pie">Guía de estudio para prácticas de informática · Los datos de práctica son ficticios.</footer>
+</body>
+</html>

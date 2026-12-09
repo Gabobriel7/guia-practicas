@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="es" data-raiz="..">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Primeras consultas SQL · Guía de prácticas</title>
+<meta name="description" content="SELECT, WHERE, ORDER BY, LIMIT, DISTINCT, CASE y funciones de texto, número y fecha en PostgreSQL, con ejercicios resueltos y su resultado.">
+<link rel="icon" href="../assets/icono.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/estilo.css">
+<script>try{var t=JSON.parse(localStorage.getItem("guia-practicas:tema"));if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" defer></script>
+<script src="../assets/paginas.js" defer></script>
+<script src="../assets/guia.js" defer></script>
+</head>
+<body>
+<a class="saltar" href="#contenido">Saltar al contenido</a>
+<header class="barra">
+<button class="boton-barra menu-boton" type="button" aria-controls="menu" aria-expanded="false">Menú</button>
+<a class="marca" href="../index.html">Guía de <span>prácticas</span></a>
+<button class="boton-barra tema-boton" type="button" aria-label="Cambiar entre tema claro y oscuro">Tema</button>
+</header>
+<nav id="menu" class="menu" aria-label="Contenido de la guía"></nav>
+<main id="contenido" class="pagina">
+<p class="migas">SQL y PostgreSQL · 2 de 7</p>
+<h1>Primeras consultas</h1>
+<p class="bajada">Leer datos de una tabla: elegir columnas, filtrar filas, ordenar, calcular y transformar texto y fechas.</p>
+
+<div class="ficha">
+<div><strong>Tiempo</strong>4 a 5 horas</div>
+<div><strong>Necesitas</strong>PostgreSQL con la tienda cargada (<a href="../inicio/preparar-equipo.html#postgresql">ver cómo</a>)</div>
+<div><strong>Al terminar sabrás</strong>Responder preguntas simples sobre una tabla</div>
+</div>
+<nav class="indice-pagina" aria-label="En esta página"></nav>
+
+<h2 id="conectarte">Conectarte a la base</h2>
+<p>Con el contenedor encendido, tienes dos formas de escribir consultas. Te conviene manejar las dos: la consola porque está en cualquier servidor, y una herramienta gráfica porque es más cómoda para el trabajo diario.</p>
+<h3>Opción 1: la consola psql</h3>
+<pre><code class="language-bash">cd ~/Proyectos/guia-practicas
+docker compose up -d
+docker compose exec db psql -U postgres -d tienda</code></pre>
+<p>Vas a ver el indicador <code>tienda=#</code>. Ahí escribes SQL y terminas cada consulta con <code>;</code>. Además, psql tiene comandos propios que empiezan con barra invertida:</p>
+<div class="tabla"><table>
+<thead><tr><th>Comando</th><th>Qué hace</th></tr></thead>
+<tbody>
+<tr><td><code>\dt</code></td><td>Lista las tablas</td></tr>
+<tr><td><code>\d productos</code></td><td>Muestra las columnas, tipos y claves de una tabla</td></tr>
+<tr><td><code>\x</code></td><td>Activa o desactiva la vista vertical, útil cuando hay muchas columnas</td></tr>
+<tr><td><code>\q</code></td><td>Salir</td></tr>
+</tbody></table></div>
+<pre><code class="language-sql" data-ejecutar="psql">\d productos</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">Table &quot;public.productos&quot;
+     Column     |  Type   | Collation | Nullable | Default 
+----------------+---------+-----------+----------+---------
+ producto_id    | integer |           | not null | 
+ sku            | text    |           | not null | 
+ nombre         | text    |           | not null | 
+ categoria      | text    |           | not null | 
+ subcategoria   | text    |           | not null | 
+ marca          | text    |           | not null | 
+ costo_unitario | integer |           | not null | 
+ precio_lista   | integer |           | not null | 
+ activo         | boolean |           | not null | true
+Indexes:
+    &quot;productos_pkey&quot; PRIMARY KEY, btree (producto_id)
+    &quot;productos_sku_key&quot; UNIQUE CONSTRAINT, btree (sku)
+Check constraints:
+    &quot;productos_costo_unitario_check&quot; CHECK (costo_unitario &gt; 0)
+    &quot;productos_precio_lista_check&quot; CHECK (precio_lista &gt; 0)
+Referenced by:
+    TABLE &quot;detalle_pedido&quot; CONSTRAINT &quot;detalle_pedido_producto_id_fkey&quot; FOREIGN KEY (producto_id) REFERENCES productos(producto_id)</code></pre><!--/resultado-->
+<h3>Opción 2: DBeaver</h3>
+<ol class="pasos">
+<li>Instálalo con <code>sudo pacman -S dbeaver</code> y ábrelo.</li>
+<li>Botón <strong>Nueva conexión</strong> (el enchufe con un más), elige <strong>PostgreSQL</strong>.</li>
+<li>Host <code>localhost</code>, puerto <code>5432</code>, base de datos <code>tienda</code>, usuario <code>postgres</code>, contraseña <code>practica</code>. La primera vez te pide descargar el driver: acepta.</li>
+<li>Clic derecho en la conexión, <strong>Editor SQL</strong>, <strong>Abrir script SQL</strong>. Escribe una consulta y ejecútala con <kbd>Ctrl</kbd>+<kbd>Enter</kbd>.</li>
+</ol>
+
+<h2 id="select">SELECT y FROM: leer una tabla</h2>
+<p>La consulta más simple dice qué columnas quieres (<code>SELECT</code>) y de qué tabla (<code>FROM</code>). El asterisco significa "todas las columnas" y <code>LIMIT</code> corta el resultado para no traer miles de filas.</p>
+<pre><code class="language-sql" data-ejecutar>SELECT *
+FROM productos
+LIMIT 5;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>producto_id</th><th>sku</th><th>nombre</th><th>categoria</th><th>subcategoria</th><th>marca</th><th class=num>costo_unitario</th><th class=num>precio_lista</th><th>activo</th></tr></thead><tbody><tr><td class=num>1</td><td>HER-ELE-001</td><td>Taladro percutor 650W</td><td>Herramientas</td><td>Eléctricas</td><td>Kaltor</td><td class=num>23280</td><td class=num>39990</td><td>true</td></tr><tr><td class=num>2</td><td>HER-ELE-002</td><td>Taladro inalámbrico 18V</td><td>Herramientas</td><td>Eléctricas</td><td>Kaltor</td><td class=num>52450</td><td class=num>79990</td><td>true</td></tr><tr><td class=num>3</td><td>HER-ELE-003</td><td>Esmeril angular 115 mm 850W</td><td>Herramientas</td><td>Eléctricas</td><td>Kaltor</td><td class=num>22040</td><td class=num>34990</td><td>true</td></tr><tr><td class=num>4</td><td>HER-ELE-004</td><td>Sierra circular 1400W</td><td>Herramientas</td><td>Eléctricas</td><td>Kaltor</td><td class=num>43730</td><td class=num>69990</td><td>true</td></tr><tr><td class=num>5</td><td>HER-ELE-005</td><td>Lijadora orbital 200W</td><td>Herramientas</td><td>Eléctricas</td><td>Kaltor</td><td class=num>19340</td><td class=num>29990</td><td>true</td></tr></tbody></table></div><p class="pie-resultado">5 filas.</p></div><!--/resultado-->
+<p>En la práctica es mejor nombrar las columnas que necesitas: el resultado se entiende mejor y la consulta no se rompe si alguien agrega columnas a la tabla.</p>
+<pre><code class="language-sql" data-ejecutar>SELECT nombre, categoria, precio_lista
+FROM productos
+LIMIT 5;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>nombre</th><th>categoria</th><th class=num>precio_lista</th></tr></thead><tbody><tr><td>Taladro percutor 650W</td><td>Herramientas</td><td class=num>39990</td></tr><tr><td>Taladro inalámbrico 18V</td><td>Herramientas</td><td class=num>79990</td></tr><tr><td>Esmeril angular 115 mm 850W</td><td>Herramientas</td><td class=num>34990</td></tr><tr><td>Sierra circular 1400W</td><td>Herramientas</td><td class=num>69990</td></tr><tr><td>Lijadora orbital 200W</td><td>Herramientas</td><td class=num>29990</td></tr></tbody></table></div><p class="pie-resultado">5 filas.</p></div><!--/resultado-->
+<aside class="nota"><strong>Mayúsculas y saltos de línea</strong>A SQL le dan lo mismo. Se acostumbra escribir las palabras clave en mayúsculas y cada parte en su línea para que se lea fácil. Las comillas simples son para texto (<code>'Pinturas'</code>); las dobles, para nombres de columnas raros (<code>"Mi columna"</code>), que conviene evitar.</aside>
+
+<h2 id="calcular">Calcular columnas y ponerles nombre</h2>
+<p>En el <code>SELECT</code> puedes hacer cuentas con las columnas. <code>AS</code> le da un nombre (alias) al resultado.</p>
+<pre><code class="language-sql" data-ejecutar>SELECT nombre,
+       precio_lista,
+       costo_unitario,
+       precio_lista - costo_unitario AS margen_unitario
+FROM productos
+LIMIT 5;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>nombre</th><th class=num>precio_lista</th><th class=num>costo_unitario</th><th class=num>margen_unitario</th></tr></thead><tbody><tr><td>Taladro percutor 650W</td><td class=num>39990</td><td class=num>23280</td><td class=num>16710</td></tr><tr><td>Taladro inalámbrico 18V</td><td class=num>79990</td><td class=num>52450</td><td class=num>27540</td></tr><tr><td>Esmeril angular 115 mm 850W</td><td class=num>34990</td><td class=num>22040</td><td class=num>12950</td></tr><tr><td>Sierra circular 1400W</td><td class=num>69990</td><td class=num>43730</td><td class=num>26260</td></tr><tr><td>Lijadora orbital 200W</td><td class=num>29990</td><td class=num>19340</td><td class=num>10650</td></tr></tbody></table></div><p class="pie-resultado">5 filas.</p></div><!--/resultado-->
+<aside class="ojo"><strong>La trampa de la división entera</strong>En PostgreSQL, un entero dividido por un entero da un entero: se pierden los decimales. Para obtener decimales, basta con que uno de los dos sea decimal.</aside>
+<pre><code class="language-sql" data-ejecutar>SELECT 7 / 2          AS division_entera,
+       7 / 2.0        AS division_decimal,
+       7::numeric / 2 AS con_conversion;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>division_entera</th><th class=num>division_decimal</th><th class=num>con_conversion</th></tr></thead><tbody><tr><td class=num>3</td><td class=num>3.5000000000000000</td><td class=num>3.5000000000000000</td></tr></tbody></table></div><p class="pie-resultado">1 fila.</p></div><!--/resultado-->
+<p><code>::numeric</code> convierte un valor a otro tipo (también se escribe <code>CAST(7 AS numeric)</code>). Con eso, el margen porcentual queda así; <code>round(x, 1)</code> redondea a un decimal:</p>
+<pre><code class="language-sql" data-ejecutar>SELECT nombre,
+       round(100.0 * (precio_lista - costo_unitario) / precio_lista, 1) AS margen_pct
+FROM productos
+LIMIT 5;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>nombre</th><th class=num>margen_pct</th></tr></thead><tbody><tr><td>Taladro percutor 650W</td><td class=num>41.8</td></tr><tr><td>Taladro inalámbrico 18V</td><td class=num>34.4</td></tr><tr><td>Esmeril angular 115 mm 850W</td><td class=num>37.0</td></tr><tr><td>Sierra circular 1400W</td><td class=num>37.5</td></tr><tr><td>Lijadora orbital 200W</td><td class=num>35.5</td></tr></tbody></table></div><p class="pie-resultado">5 filas.</p></div><!--/resultado-->
+
+<h2 id="where">WHERE: filtrar filas</h2>
+<p><code>WHERE</code> deja solo las filas que cumplen una condición.</p>
+<pre><code class="language-sql" data-ejecutar>SELECT nombre, precio_lista
+FROM productos
+WHERE categoria = 'Pinturas';</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>nombre</th><th class=num>precio_lista</th></tr></thead><tbody><tr><td>Pintura látex blanco 1 gal</td><td class=num>14990</td></tr><tr><td>Pintura látex color 1 gal</td><td class=num>16990</td></tr><tr><td>Esmalte al agua satinado 1 gal</td><td class=num>22990</td></tr><tr><td>Pintura látex blanco 4 gal</td><td class=num>49990</td></tr><tr><td>Pintura cielo antihongos 1 gal</td><td class=num>18990</td></tr><tr><td>Pintura fachada 1 gal</td><td class=num>21990</td></tr><tr><td>Esmalte sintético 1/4 gal</td><td class=num>8990</td></tr><tr><td>Barniz marino 1/4 gal</td><td class=num>12990</td></tr><tr><td>Impermeabilizante techos 1 gal</td><td class=num>24990</td></tr><tr><td>Rodillo antigota 23 cm</td><td class=num>5990</td></tr></tbody></table></div><p class="pie-resultado">Se muestran 10 de 14 filas.</p></div><!--/resultado-->
+<p>Los operadores son <code>=</code>, <code>&lt;&gt;</code> (distinto), <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code> y <code>&gt;=</code>. Para combinar condiciones se usan <code>AND</code>, <code>OR</code> y <code>NOT</code>, y hay atajos útiles:</p>
+<ul>
+<li><code>BETWEEN a AND b</code>: entre a y b, incluyendo ambos extremos.</li>
+<li><code>IN (x, y, z)</code>: igual a cualquiera de la lista.</li>
+<li><code>LIKE</code>: parecido a un patrón, donde <code>%</code> es "cualquier texto" y <code>_</code> es "un carácter". <code>ILIKE</code> hace lo mismo sin distinguir mayúsculas (es propio de PostgreSQL; en otros motores se usa <code>lower(nombre) LIKE ...</code>).</li>
+<li><code>IS NULL</code> e <code>IS NOT NULL</code>: para los vacíos (nunca <code>= NULL</code>).</li>
+</ul>
+<pre><code class="language-sql" data-ejecutar>SELECT nombre, categoria, precio_lista
+FROM productos
+WHERE precio_lista BETWEEN 10000 AND 20000
+  AND categoria IN ('Jardín', 'Hogar');</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>nombre</th><th>categoria</th><th class=num>precio_lista</th></tr></thead><tbody><tr><td>Manguera 15 m</td><td>Jardín</td><td class=num>11990</td></tr><tr><td>Manguera 25 m</td><td>Jardín</td><td class=num>17990</td></tr><tr><td>Pala punta huevo</td><td>Jardín</td><td class=num>12990</td></tr><tr><td>Repisa flotante 60 cm</td><td>Hogar</td><td class=num>12990</td></tr><tr><td>Zapatera 4 niveles</td><td>Hogar</td><td class=num>19990</td></tr><tr><td>Cortina blackout 140x220</td><td>Hogar</td><td class=num>19990</td></tr><tr><td>Set accesorios de baño 4 piezas</td><td>Hogar</td><td class=num>14990</td></tr></tbody></table></div><p class="pie-resultado">7 filas.</p></div><!--/resultado-->
+<pre><code class="language-sql" data-ejecutar>SELECT nombre
+FROM productos
+WHERE nombre ILIKE '%led%';</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>nombre</th></tr></thead><tbody><tr><td>Ampolleta LED 9W</td></tr><tr><td>Ampolleta LED 12W pack 3</td></tr><tr><td>Panel LED 60x60</td></tr><tr><td>Foco LED solar con sensor</td></tr><tr><td>Tira LED 5 m</td></tr><tr><td>Lámpara de escritorio LED</td></tr><tr><td>Ventilador de techo con luz LED</td></tr></tbody></table></div><p class="pie-resultado">7 filas.</p></div><!--/resultado-->
+<h3>Cuidado con AND y OR juntos</h3>
+<p><code>AND</code> se evalúa antes que <code>OR</code>, igual que la multiplicación antes que la suma. Supón que quieres los productos de Jardín u Hogar que cuestan más de $20.000:</p>
+<pre><code class="language-sql" data-ejecutar>SELECT nombre, categoria, precio_lista
+FROM productos
+WHERE categoria = 'Jardín' OR categoria = 'Hogar' AND precio_lista &gt; 20000
+ORDER BY categoria, precio_lista;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>nombre</th><th>categoria</th><th class=num>precio_lista</th></tr></thead><tbody><tr><td>Perchero de pie</td><td>Hogar</td><td class=num>24990</td></tr><tr><td>Espejo de pared 50x70</td><td>Hogar</td><td class=num>29990</td></tr><tr><td>Botiquín con espejo</td><td>Hogar</td><td class=num>29990</td></tr><tr><td>Alfombra 120x170</td><td>Hogar</td><td class=num>34990</td></tr><tr><td>Maceta plástica 30 cm</td><td>Jardín</td><td class=num>4990</td></tr><tr><td>Fertilizante universal 1 kg</td><td>Jardín</td><td class=num>5990</td></tr><tr><td>Pistola de riego 7 funciones</td><td>Jardín</td><td class=num>5990</td></tr><tr><td>Tierra de hoja 50 L</td><td>Jardín</td><td class=num>6990</td></tr><tr><td>Semillas de césped 1 kg</td><td>Jardín</td><td class=num>8990</td></tr><tr><td>Rastrillo metálico</td><td>Jardín</td><td class=num>8990</td></tr></tbody></table></div><p class="pie-resultado">Se muestran 10 de 18 filas.</p></div><!--/resultado-->
+<p>Aparecen productos de Jardín baratos, porque el motor leyó "Jardín, o bien (Hogar y caro)". Con paréntesis queda bien:</p>
+<pre><code class="language-sql" data-ejecutar>SELECT nombre, categoria, precio_lista
+FROM productos
+WHERE (categoria = 'Jardín' OR categoria = 'Hogar') AND precio_lista &gt; 20000
+ORDER BY categoria, precio_lista;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>nombre</th><th>categoria</th><th class=num>precio_lista</th></tr></thead><tbody><tr><td>Perchero de pie</td><td>Hogar</td><td class=num>24990</td></tr><tr><td>Espejo de pared 50x70</td><td>Hogar</td><td class=num>29990</td></tr><tr><td>Botiquín con espejo</td><td>Hogar</td><td class=num>29990</td></tr><tr><td>Alfombra 120x170</td><td>Hogar</td><td class=num>34990</td></tr><tr><td>Programador de riego</td><td>Jardín</td><td class=num>29990</td></tr><tr><td>Desmalezadora eléctrica 500W</td><td>Jardín</td><td class=num>49990</td></tr><tr><td>Cortacésped eléctrico 1600W</td><td>Jardín</td><td class=num>119990</td></tr></tbody></table></div><p class="pie-resultado">7 filas.</p></div><!--/resultado-->
+<p>Regla práctica: si mezclas <code>AND</code> y <code>OR</code>, pon siempre paréntesis.</p>
+<h3>Filtrar vacíos</h3>
+<pre><code class="language-sql" data-ejecutar>SELECT cliente_id, nombre, comuna, region
+FROM clientes
+WHERE comuna IS NULL
+LIMIT 5;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>cliente_id</th><th>nombre</th><th>comuna</th><th>region</th></tr></thead><tbody><tr><td class=num>10</td><td>Jorge Carrasco Martínez</td><td><span class="nulo">NULL</span></td><td><span class="nulo">NULL</span></td></tr><tr><td class=num>51</td><td>Martín Rojas Rivera</td><td><span class="nulo">NULL</span></td><td><span class="nulo">NULL</span></td></tr><tr><td class=num>61</td><td>Valentina Castillo López</td><td><span class="nulo">NULL</span></td><td><span class="nulo">NULL</span></td></tr><tr><td class=num>71</td><td>Marcela Flores Pizarro</td><td><span class="nulo">NULL</span></td><td><span class="nulo">NULL</span></td></tr><tr><td class=num>75</td><td>Camila Riquelme Fuentes</td><td><span class="nulo">NULL</span></td><td><span class="nulo">NULL</span></td></tr></tbody></table></div><p class="pie-resultado">5 filas.</p></div><!--/resultado-->
+
+<h2 id="order">ORDER BY y LIMIT: ordenar y cortar</h2>
+<p><code>ORDER BY</code> ordena de menor a mayor (<code>ASC</code>, lo normal) o de mayor a menor (<code>DESC</code>). Puedes ordenar por varias columnas: primero por la primera y, en empates, por la segunda. Sin <code>ORDER BY</code>, el orden del resultado no está garantizado.</p>
+<pre><code class="language-sql" data-ejecutar>SELECT nombre, precio_lista
+FROM productos
+ORDER BY precio_lista DESC
+LIMIT 5;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>nombre</th><th class=num>precio_lista</th></tr></thead><tbody><tr><td>Termo eléctrico 80 L</td><td class=num>159990</td></tr><tr><td>Aspiradora robot</td><td class=num>149990</td></tr><tr><td>Cortacésped eléctrico 1600W</td><td class=num>119990</td></tr><tr><td>Rotomartillo SDS 800W</td><td class=num>99990</td></tr><tr><td>Estufa a gas licuado</td><td class=num>99990</td></tr></tbody></table></div><p class="pie-resultado">5 filas.</p></div><!--/resultado-->
+<p><code>OFFSET n</code> se salta las primeras n filas; junto con <code>LIMIT</code> sirve para paginar (las filas 11 a 20 serían <code>LIMIT 10 OFFSET 10</code>).</p>
+
+<h2 id="distinct">DISTINCT: valores sin repetir</h2>
+<pre><code class="language-sql" data-ejecutar>SELECT DISTINCT region
+FROM sucursales
+ORDER BY region;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>region</th></tr></thead><tbody><tr><td>Antofagasta</td></tr><tr><td>Biobío</td></tr><tr><td>Coquimbo</td></tr><tr><td>La Araucanía</td></tr><tr><td>Los Lagos</td></tr><tr><td>Metropolitana</td></tr><tr><td>Valparaíso</td></tr></tbody></table></div><p class="pie-resultado">7 filas.</p></div><!--/resultado-->
+
+<h2 id="case">CASE: condiciones dentro del SELECT</h2>
+<p><code>CASE</code> es el "si... entonces" de SQL. Revisa las condiciones en orden y usa la primera que se cumple; <code>ELSE</code> es lo que queda.</p>
+<pre><code class="language-sql" data-ejecutar>SELECT nombre,
+       precio_lista,
+       CASE
+           WHEN precio_lista &lt; 10000 THEN 'Económico'
+           WHEN precio_lista &lt; 50000 THEN 'Medio'
+           ELSE 'Premium'
+       END AS rango_precio
+FROM productos
+ORDER BY precio_lista
+LIMIT 8;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>nombre</th><th class=num>precio_lista</th><th>rango_precio</th></tr></thead><tbody><tr><td>Teflón 12 mm</td><td class=num>590</td><td>Económico</td></tr><tr><td>Disco de corte metal 115 mm</td><td class=num>1290</td><td>Económico</td></tr><tr><td>Codo PVC 110 mm</td><td class=num>1490</td><td>Económico</td></tr><tr><td>Ampolleta LED 9W</td><td class=num>1490</td><td>Económico</td></tr><tr><td>Interruptor simple</td><td class=num>1990</td><td>Económico</td></tr><tr><td>Cinta de enmascarar 48 mm</td><td class=num>2290</td><td>Económico</td></tr><tr><td>Lentes de seguridad</td><td class=num>2490</td><td>Económico</td></tr><tr><td>Enchufe doble</td><td class=num>2490</td><td>Económico</td></tr></tbody></table></div><p class="pie-resultado">8 filas.</p></div><!--/resultado-->
+
+<h2 id="texto">Funciones de texto</h2>
+<pre><code class="language-sql" data-ejecutar>SELECT nombre,
+       upper(nombre)              AS mayusculas,
+       length(nombre)             AS largo,
+       split_part(nombre, ' ', 1) AS primera_palabra,
+       sku || ' - ' || nombre     AS etiqueta
+FROM productos
+LIMIT 5;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>nombre</th><th>mayusculas</th><th class=num>largo</th><th>primera_palabra</th><th>etiqueta</th></tr></thead><tbody><tr><td>Taladro percutor 650W</td><td>TALADRO PERCUTOR 650W</td><td class=num>21</td><td>Taladro</td><td>HER-ELE-001 - Taladro percutor 650W</td></tr><tr><td>Taladro inalámbrico 18V</td><td>TALADRO INALÁMBRICO 18V</td><td class=num>23</td><td>Taladro</td><td>HER-ELE-002 - Taladro inalámbrico 18V</td></tr><tr><td>Esmeril angular 115 mm 850W</td><td>ESMERIL ANGULAR 115 MM 850W</td><td class=num>27</td><td>Esmeril</td><td>HER-ELE-003 - Esmeril angular 115 mm 850W</td></tr><tr><td>Sierra circular 1400W</td><td>SIERRA CIRCULAR 1400W</td><td class=num>21</td><td>Sierra</td><td>HER-ELE-004 - Sierra circular 1400W</td></tr><tr><td>Lijadora orbital 200W</td><td>LIJADORA ORBITAL 200W</td><td class=num>21</td><td>Lijadora</td><td>HER-ELE-005 - Lijadora orbital 200W</td></tr></tbody></table></div><p class="pie-resultado">5 filas.</p></div><!--/resultado-->
+<div class="tabla"><table>
+<thead><tr><th>Función</th><th>Qué hace</th></tr></thead>
+<tbody>
+<tr><td><code>upper</code>, <code>lower</code>, <code>initcap</code></td><td>Mayúsculas, minúsculas, primera letra de cada palabra</td></tr>
+<tr><td><code>trim(texto)</code></td><td>Quita espacios al inicio y al final</td></tr>
+<tr><td><code>length(texto)</code></td><td>Cantidad de caracteres</td></tr>
+<tr><td><code>replace(texto, 'a', 'b')</code></td><td>Reemplaza un texto por otro</td></tr>
+<tr><td><code>left(texto, n)</code>, <code>substring(texto from 2 for 3)</code></td><td>Partes del texto</td></tr>
+<tr><td><code>split_part(texto, ' ', n)</code></td><td>El trozo n al cortar por un separador</td></tr>
+<tr><td><code>a || b</code> o <code>concat(a, b)</code></td><td>Unir textos; <code>concat</code> ignora los NULL, <code>||</code> da NULL si alguno lo es</td></tr>
+</tbody></table></div>
+
+<h2 id="fechas">Funciones de fecha</h2>
+<p>Las fechas se escriben como texto en formato <code>'AAAA-MM-DD'</code>, que es el estándar y no se confunde con nada. Estas son las funciones que más vas a usar:</p>
+<pre><code class="language-sql" data-ejecutar>SELECT pedido_id,
+       fecha,
+       extract(year FROM fecha)          AS anio,
+       extract(month FROM fecha)         AS mes,
+       extract(isodow FROM fecha)        AS dia_semana,
+       date_trunc('month', fecha)::date  AS inicio_mes,
+       to_char(fecha, 'YYYY-MM')         AS anio_mes,
+       fecha + 30                        AS fecha_mas_30
+FROM pedidos
+LIMIT 5;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>pedido_id</th><th>fecha</th><th class=num>anio</th><th class=num>mes</th><th class=num>dia_semana</th><th>inicio_mes</th><th>anio_mes</th><th>fecha_mas_30</th></tr></thead><tbody><tr><td class=num>1</td><td>2025-01-02</td><td class=num>2025</td><td class=num>1</td><td class=num>4</td><td>2025-01-01</td><td>2025-01</td><td>2025-02-01</td></tr><tr><td class=num>2</td><td>2025-01-02</td><td class=num>2025</td><td class=num>1</td><td class=num>4</td><td>2025-01-01</td><td>2025-01</td><td>2025-02-01</td></tr><tr><td class=num>3</td><td>2025-01-02</td><td class=num>2025</td><td class=num>1</td><td class=num>4</td><td>2025-01-01</td><td>2025-01</td><td>2025-02-01</td></tr><tr><td class=num>4</td><td>2025-01-02</td><td class=num>2025</td><td class=num>1</td><td class=num>4</td><td>2025-01-01</td><td>2025-01</td><td>2025-02-01</td></tr><tr><td class=num>5</td><td>2025-01-02</td><td class=num>2025</td><td class=num>1</td><td class=num>4</td><td>2025-01-01</td><td>2025-01</td><td>2025-02-01</td></tr></tbody></table></div><p class="pie-resultado">5 filas.</p></div><!--/resultado-->
+<ul>
+<li><code>extract(campo FROM fecha)</code> saca una parte: <code>year</code>, <code>month</code>, <code>day</code>, <code>quarter</code>, <code>isodow</code> (1 = lunes, 7 = domingo).</li>
+<li><code>date_trunc('month', fecha)</code> lleva la fecha al primer día de su mes. Es la base de cualquier reporte mensual: lo vas a usar en la página siguiente.</li>
+<li>Restar dos fechas da los días entre ellas: <code>date '2026-12-31' - fecha</code>.</li>
+<li><code>current_date</code> es la fecha de hoy. Úsala con cuidado en reportes: el resultado cambia según el día en que corres la consulta.</li>
+</ul>
+<aside class="ojo"><strong>Filtrar por un mes completo</strong>Para "diciembre de 2025" escribe <code>fecha &gt;= '2025-12-01' AND fecha &lt; '2026-01-01'</code>. Es más seguro que <code>BETWEEN '2025-12-01' AND '2025-12-31'</code>, que falla si la columna tiene hora: el 31 a las 15:00 queda fuera.</aside>
+
+<h2 id="nulos">Reemplazar vacíos: COALESCE</h2>
+<p><code>coalesce(a, b, c)</code> devuelve el primer valor que no sea NULL. Sirve para mostrar un texto en vez del vacío o para tratar un vacío como cero.</p>
+<pre><code class="language-sql" data-ejecutar>SELECT cliente_id,
+       nombre,
+       coalesce(comuna, 'Sin información') AS comuna
+FROM clientes
+WHERE comuna IS NULL
+LIMIT 3;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>cliente_id</th><th>nombre</th><th>comuna</th></tr></thead><tbody><tr><td class=num>10</td><td>Jorge Carrasco Martínez</td><td>Sin información</td></tr><tr><td class=num>51</td><td>Martín Rojas Rivera</td><td>Sin información</td></tr><tr><td class=num>61</td><td>Valentina Castillo López</td><td>Sin información</td></tr></tbody></table></div><p class="pie-resultado">3 filas.</p></div><!--/resultado-->
+
+<h2 id="ejercicios">Ejercicios</h2>
+<p>Escribe tu consulta antes de abrir la solución y compara tu resultado con el que aparece. Si llegas a lo mismo de otra forma, también está bien.</p>
+
+<div class="ejercicio">
+<p><span class="num-ej">1.</span> Muestra el SKU, nombre y precio de los productos de la marca Kaltor, del más caro al más barato.</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>SELECT sku, nombre, precio_lista
+FROM productos
+WHERE marca = 'Kaltor'
+ORDER BY precio_lista DESC;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>sku</th><th>nombre</th><th class=num>precio_lista</th></tr></thead><tbody><tr><td>HER-ELE-007</td><td>Rotomartillo SDS 800W</td><td class=num>99990</td></tr><tr><td>HER-ELE-002</td><td>Taladro inalámbrico 18V</td><td class=num>79990</td></tr><tr><td>HER-ELE-004</td><td>Sierra circular 1400W</td><td class=num>69990</td></tr><tr><td>HER-ELE-006</td><td>Atornillador inalámbrico 12V</td><td class=num>44990</td></tr><tr><td>HER-ELE-001</td><td>Taladro percutor 650W</td><td class=num>39990</td></tr><tr><td>HER-ELE-008</td><td>Caladora 500W</td><td class=num>36990</td></tr><tr><td>HER-ELE-003</td><td>Esmeril angular 115 mm 850W</td><td class=num>34990</td></tr><tr><td>HER-ELE-009</td><td>Taladro percutor 500W</td><td class=num>29990</td></tr><tr><td>HER-ELE-005</td><td>Lijadora orbital 200W</td><td class=num>29990</td></tr></tbody></table></div><p class="pie-resultado">9 filas.</p></div><!--/resultado-->
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">2.</span> ¿Qué productos de la categoría Electricidad cuestan menos de $5.000?</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>SELECT nombre, precio_lista
+FROM productos
+WHERE categoria = 'Electricidad'
+  AND precio_lista &lt; 5000
+ORDER BY precio_lista;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>nombre</th><th class=num>precio_lista</th></tr></thead><tbody><tr><td>Ampolleta LED 9W</td><td class=num>1490</td></tr><tr><td>Interruptor simple</td><td class=num>1990</td></tr><tr><td>Enchufe doble</td><td class=num>2490</td></tr><tr><td>Ampolleta LED 12W pack 3</td><td class=num>4990</td></tr></tbody></table></div><p class="pie-resultado">4 filas.</p></div><!--/resultado-->
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">3.</span> Lista los pedidos hechos por la App el 1 de junio de 2026, con su número, cliente y medio de pago.</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>SELECT pedido_id, cliente_id, medio_pago
+FROM pedidos
+WHERE canal = 'App'
+  AND fecha = '2026-06-01'
+ORDER BY pedido_id;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>pedido_id</th><th class=num>cliente_id</th><th>medio_pago</th></tr></thead><tbody><tr><td class=num>15407</td><td class=num>1192</td><td>Crédito</td></tr><tr><td class=num>15411</td><td class=num>976</td><td>Crédito</td></tr><tr><td class=num>15412</td><td class=num>2782</td><td>Crédito</td></tr><tr><td class=num>15414</td><td class=num>3172</td><td>Débito</td></tr><tr><td class=num>15415</td><td class=num>343</td><td>Transferencia</td></tr><tr><td class=num>15416</td><td class=num>1031</td><td>Débito</td></tr><tr><td class=num>15418</td><td class=num>1634</td><td>Crédito</td></tr><tr><td class=num>15419</td><td class=num>2986</td><td>Crédito</td></tr><tr><td class=num>15423</td><td class=num>278</td><td>Crédito</td></tr><tr><td class=num>15424</td><td class=num>924</td><td>Débito</td></tr></tbody></table></div><p class="pie-resultado">Se muestran 10 de 14 filas.</p></div><!--/resultado-->
+<p>Ese día hubo descuentos online (un evento tipo Cyber), por eso son tantos para un solo día.</p>
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">4.</span> Muestra los productos cuyo nombre empieza con "Pintura".</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>SELECT nombre, precio_lista
+FROM productos
+WHERE nombre LIKE 'Pintura%';</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>nombre</th><th class=num>precio_lista</th></tr></thead><tbody><tr><td>Pintura látex blanco 1 gal</td><td class=num>14990</td></tr><tr><td>Pintura látex color 1 gal</td><td class=num>16990</td></tr><tr><td>Pintura látex blanco 4 gal</td><td class=num>49990</td></tr><tr><td>Pintura cielo antihongos 1 gal</td><td class=num>18990</td></tr><tr><td>Pintura fachada 1 gal</td><td class=num>21990</td></tr></tbody></table></div><p class="pie-resultado">5 filas.</p></div><!--/resultado-->
+<p>Sin el <code>%</code> del principio, el patrón exige que el nombre <em>empiece</em> con "Pintura".</p>
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">5.</span> Lista los clientes de tipo Empresa de la región de Valparaíso, de los más antiguos a los más nuevos.</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>SELECT nombre, comuna, fecha_registro
+FROM clientes
+WHERE segmento = 'Empresa'
+  AND region = 'Valparaíso'
+ORDER BY fecha_registro;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>nombre</th><th>comuna</th><th>fecha_registro</th></tr></thead><tbody><tr><td>Servicios Cordillera Azul Ltda.</td><td>Concón</td><td>2019-02-15</td></tr><tr><td>Inmobiliaria Brisa Marina SpA</td><td>Villa Alemana</td><td>2019-02-20</td></tr><tr><td>Constructora Bahía Clara SpA</td><td>Villa Alemana</td><td>2019-04-02</td></tr><tr><td>Mantención El Mirador SpA</td><td>Villa Alemana</td><td>2019-05-30</td></tr><tr><td>Inmobiliaria Bahía Clara SpA</td><td>Concón</td><td>2019-06-18</td></tr><tr><td>Comercial Los Aromos Ltda.</td><td>Quilpué</td><td>2019-09-26</td></tr><tr><td>Constructora Los Aromos SpA</td><td>Villa Alemana</td><td>2019-12-10</td></tr><tr><td>Servicios El Mirador Ltda.</td><td>Valparaíso</td><td>2020-01-04</td></tr><tr><td>Inmobiliaria Río Claro SpA</td><td>Quilpué</td><td>2020-05-10</td></tr><tr><td>Mantención Valle Hermoso Ltda.</td><td>Villa Alemana</td><td>2020-06-03</td></tr></tbody></table></div><p class="pie-resultado">Se muestran 10 de 44 filas.</p></div><!--/resultado-->
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">6.</span> ¿Cuáles son los 5 productos con mayor margen porcentual? Muestra el margen con un decimal.</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>SELECT nombre,
+       categoria,
+       round(100.0 * (precio_lista - costo_unitario) / precio_lista, 1) AS margen_pct
+FROM productos
+ORDER BY margen_pct DESC
+LIMIT 5;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>nombre</th><th>categoria</th><th class=num>margen_pct</th></tr></thead><tbody><tr><td>Cortina blackout 140x220</td><td>Hogar</td><td class=num>53.0</td></tr><tr><td>Perchero de pie</td><td>Hogar</td><td class=num>52.1</td></tr><tr><td>Alfombra 120x170</td><td>Hogar</td><td class=num>52.0</td></tr><tr><td>Cojín decorativo</td><td>Hogar</td><td class=num>51.9</td></tr><tr><td>Enchufe con USB</td><td>Electricidad</td><td class=num>51.2</td></tr></tbody></table></div><p class="pie-resultado">5 filas.</p></div><!--/resultado-->
+<p>Fíjate que en el <code>ORDER BY</code> sí puedes usar el alias: se evalúa después del <code>SELECT</code>. En el <code>WHERE</code> no se puede.</p>
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">7.</span> Clasifica las sucursales por antigüedad: abiertas antes de 2018 son "Antigua", desde 2018 hasta 2022 "Intermedia" y después "Nueva".</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>SELECT nombre,
+       fecha_apertura,
+       CASE
+           WHEN fecha_apertura &lt; '2018-01-01' THEN 'Antigua'
+           WHEN fecha_apertura &lt; '2023-01-01' THEN 'Intermedia'
+           ELSE 'Nueva'
+       END AS antiguedad
+FROM sucursales
+ORDER BY fecha_apertura;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>nombre</th><th>fecha_apertura</th><th>antiguedad</th></tr></thead><tbody><tr><td>Copihue Santiago Centro</td><td>2015-03-02</td><td>Antigua</td></tr><tr><td>Copihue Viña del Mar</td><td>2016-11-07</td><td>Antigua</td></tr><tr><td>Copihue Maipú</td><td>2017-08-14</td><td>Antigua</td></tr><tr><td>Copihue Concepción</td><td>2018-05-21</td><td>Intermedia</td></tr><tr><td>Copihue Puente Alto</td><td>2019-04-01</td><td>Intermedia</td></tr><tr><td>Copihue Antofagasta</td><td>2019-10-10</td><td>Intermedia</td></tr><tr><td>Copihue Online</td><td>2020-06-01</td><td>Intermedia</td></tr><tr><td>Copihue La Serena</td><td>2020-09-01</td><td>Intermedia</td></tr><tr><td>Copihue Temuco</td><td>2021-03-15</td><td>Intermedia</td></tr><tr><td>Copihue Puerto Montt</td><td>2026-03-02</td><td>Nueva</td></tr></tbody></table></div><p class="pie-resultado">10 filas.</p></div><!--/resultado-->
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">8.</span> ¿En qué comunas de la región del Biobío hay clientes? Cada comuna una sola vez.</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>SELECT DISTINCT comuna
+FROM clientes
+WHERE region = 'Biobío'
+ORDER BY comuna;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>comuna</th></tr></thead><tbody><tr><td>Chiguayante</td></tr><tr><td>Concepción</td></tr><tr><td>Hualpén</td></tr><tr><td>San Pedro de la Paz</td></tr><tr><td>Talcahuano</td></tr></tbody></table></div><p class="pie-resultado">5 filas.</p></div><!--/resultado-->
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">9.</span> Muestra los primeros 10 pedidos de diciembre de 2025 pagados en efectivo.</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>SELECT pedido_id, fecha, sucursal_id, medio_pago
+FROM pedidos
+WHERE fecha &gt;= '2025-12-01'
+  AND fecha &lt; '2026-01-01'
+  AND medio_pago = 'Efectivo'
+ORDER BY fecha, pedido_id
+LIMIT 10;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>pedido_id</th><th>fecha</th><th class=num>sucursal_id</th><th>medio_pago</th></tr></thead><tbody><tr><td class=num>9733</td><td>2025-12-01</td><td class=num>1</td><td>Efectivo</td></tr><tr><td class=num>9740</td><td>2025-12-01</td><td class=num>3</td><td>Efectivo</td></tr><tr><td class=num>9741</td><td>2025-12-01</td><td class=num>3</td><td>Efectivo</td></tr><tr><td class=num>9751</td><td>2025-12-01</td><td class=num>6</td><td>Efectivo</td></tr><tr><td class=num>9772</td><td>2025-12-02</td><td class=num>5</td><td>Efectivo</td></tr><tr><td class=num>9774</td><td>2025-12-02</td><td class=num>5</td><td>Efectivo</td></tr><tr><td class=num>9777</td><td>2025-12-02</td><td class=num>8</td><td>Efectivo</td></tr><tr><td class=num>9789</td><td>2025-12-03</td><td class=num>1</td><td>Efectivo</td></tr><tr><td class=num>9793</td><td>2025-12-03</td><td class=num>2</td><td>Efectivo</td></tr><tr><td class=num>9807</td><td>2025-12-03</td><td class=num>8</td><td>Efectivo</td></tr></tbody></table></div><p class="pie-resultado">10 filas.</p></div><!--/resultado-->
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">10.</span> ¿Qué productos están inactivos (descontinuados)?</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>SELECT producto_id, nombre, activo
+FROM productos
+WHERE NOT activo;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>producto_id</th><th>nombre</th><th>activo</th></tr></thead><tbody><tr><td class=num>107</td><td>Taladro percutor 500W</td><td>false</td></tr><tr><td class=num>108</td><td>Estufa a gas licuado</td><td>false</td></tr></tbody></table></div><p class="pie-resultado">2 filas.</p></div><!--/resultado-->
+<p>Como <code>activo</code> es booleano, <code>WHERE NOT activo</code> equivale a <code>WHERE activo = false</code>.</p>
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">11.</span> Para los primeros 8 pedidos del 13 de diciembre de 2025, muestra el número de pedido, el día de la semana (1 a 7) y un texto "Fin de semana" o "Día hábil".</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>SELECT pedido_id,
+       fecha,
+       extract(isodow FROM fecha) AS dia_semana,
+       CASE
+           WHEN extract(isodow FROM fecha) IN (6, 7) THEN 'Fin de semana'
+           ELSE 'Día hábil'
+       END AS tipo_dia
+FROM pedidos
+WHERE fecha = '2025-12-13'
+ORDER BY pedido_id
+LIMIT 8;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>pedido_id</th><th>fecha</th><th class=num>dia_semana</th><th>tipo_dia</th></tr></thead><tbody><tr><td class=num>10129</td><td>2025-12-13</td><td class=num>6</td><td>Fin de semana</td></tr><tr><td class=num>10130</td><td>2025-12-13</td><td class=num>6</td><td>Fin de semana</td></tr><tr><td class=num>10131</td><td>2025-12-13</td><td class=num>6</td><td>Fin de semana</td></tr><tr><td class=num>10132</td><td>2025-12-13</td><td class=num>6</td><td>Fin de semana</td></tr><tr><td class=num>10133</td><td>2025-12-13</td><td class=num>6</td><td>Fin de semana</td></tr><tr><td class=num>10134</td><td>2025-12-13</td><td class=num>6</td><td>Fin de semana</td></tr><tr><td class=num>10135</td><td>2025-12-13</td><td class=num>6</td><td>Fin de semana</td></tr><tr><td class=num>10136</td><td>2025-12-13</td><td class=num>6</td><td>Fin de semana</td></tr></tbody></table></div><p class="pie-resultado">8 filas.</p></div><!--/resultado-->
+<p>El 13 de diciembre de 2025 fue sábado, por eso todas dicen "Fin de semana".</p>
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">12.</span> Muestra los clientes sin región registrada, reemplazando el vacío por "Sin región". Ordénalos por nombre y muestra 5.</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>SELECT nombre,
+       coalesce(region, 'Sin región') AS region
+FROM clientes
+WHERE region IS NULL
+ORDER BY nombre
+LIMIT 5;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>nombre</th><th>region</th></tr></thead><tbody><tr><td>Andrea Araya Pizarro</td><td>Sin región</td></tr><tr><td>Andrés Pérez Núñez</td><td>Sin región</td></tr><tr><td>Andrés Reyes Rodríguez</td><td>Sin región</td></tr><tr><td>Andrés Vera Hernández</td><td>Sin región</td></tr><tr><td>Antonia Herrera Tapia</td><td>Sin región</td></tr></tbody></table></div><p class="pie-resultado">5 filas.</p></div><!--/resultado-->
+</details></div>
+
+<h2 id="errores">Errores comunes</h2>
+<div class="tabla"><table>
+<thead><tr><th>Mensaje</th><th>Qué significa</th></tr></thead>
+<tbody>
+<tr><td><code>column "Pinturas" does not exist</code></td><td>Usaste comillas dobles para un texto. Los textos van con comillas simples.</td></tr>
+<tr><td><code>syntax error at or near "FROM"</code></td><td>Casi siempre es una coma de más o de menos en el <code>SELECT</code>, justo antes del <code>FROM</code>.</td></tr>
+<tr><td><code>column "margen" does not exist</code> en el WHERE</td><td>Usaste en el <code>WHERE</code> un alias del <code>SELECT</code>. Repite la expresión o usa una subconsulta (página 5).</td></tr>
+<tr><td>El resultado no trae lo que esperabas</td><td>Revisa NULL, mayúsculas (<code>'pinturas'</code> no es <code>'Pinturas'</code>) y paréntesis entre <code>AND</code> y <code>OR</code>.</td></tr>
+</tbody></table></div>
+
+<h2 id="documentacion">Para profundizar</h2>
+<ul>
+<li><a href="https://www.postgresql.org/docs/current/tutorial-select.html">Consultar una tabla</a>, del tutorial oficial de PostgreSQL.</li>
+<li><a href="https://www.postgresql.org/docs/current/functions-string.html">Funciones de texto</a> y <a href="https://www.postgresql.org/docs/current/functions-datetime.html">funciones de fecha</a>.</li>
+<li><a href="https://www.postgresql.org/docs/current/app-psql.html">Manual de psql</a>.</li>
+<li>Para practicar más: <a href="https://pgexercises.com/">PostgreSQL Exercises</a>, ejercicios cortos con corrección automática (en inglés).</li>
+</ul>
+
+<div class="fin-pagina"><button class="marcar" type="button">Marcar como terminada</button></div>
+<nav class="anterior-siguiente" aria-label="Páginas anterior y siguiente"></nav>
+</main>
+<footer class="pie">Guía de estudio para prácticas de informática · Los datos de práctica son ficticios.</footer>
+</body>
+</html>

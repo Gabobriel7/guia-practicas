@@ -1,0 +1,14 @@
+# Texto completo de los avisos de la investigación: es contenido de terceros y no se publica
+investigacion/avisos-practicas.csv
+
+# Lo que generan los scripts y las soluciones al ejecutarse
+salidas/
+
+# Python
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+.pytest_cache/
+
+# Claves y configuración local
+.env

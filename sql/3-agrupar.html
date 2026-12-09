@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="es" data-raiz="..">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agrupar y resumir en SQL · Guía de prácticas</title>
+<meta name="description" content="COUNT, SUM, AVG, GROUP BY, HAVING, agregaciones condicionales con FILTER y CASE, y las métricas de negocio típicas: venta, ticket promedio, margen y tasa de devolución.">
+<link rel="icon" href="../assets/icono.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/estilo.css">
+<script>try{var t=JSON.parse(localStorage.getItem("guia-practicas:tema"));if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" defer></script>
+<script src="../assets/paginas.js" defer></script>
+<script src="../assets/guia.js" defer></script>
+</head>
+<body>
+<a class="saltar" href="#contenido">Saltar al contenido</a>
+<header class="barra">
+<button class="boton-barra menu-boton" type="button" aria-controls="menu" aria-expanded="false">Menú</button>
+<a class="marca" href="../index.html">Guía de <span>prácticas</span></a>
+<button class="boton-barra tema-boton" type="button" aria-label="Cambiar entre tema claro y oscuro">Tema</button>
+</header>
+<nav id="menu" class="menu" aria-label="Contenido de la guía"></nav>
+<main id="contenido" class="pagina">
+<p class="migas">SQL y PostgreSQL · 3 de 7</p>
+<h1>Agrupar y resumir</h1>
+<p class="bajada">Pasar de miles de filas a un resumen: cuánto se vendió por mes, por categoría o por canal. Es lo que más se pide en una práctica de datos.</p>
+
+<div class="ficha">
+<div><strong>Tiempo</strong>4 horas</div>
+<div><strong>Necesitas</strong>Haber hecho <a href="2-primeras-consultas.html">Primeras consultas</a></div>
+<div><strong>Al terminar sabrás</strong>Calcular venta, ticket promedio, margen y tasas por cualquier grupo</div>
+</div>
+<nav class="indice-pagina" aria-label="En esta página"></nav>
+
+<h2 id="vista">La vista ventas_detalle</h2>
+<p>Para analizar ventas necesitas datos de cuatro tablas (pedido, detalle, producto, sucursal). Unir tablas lo vas a aprender en la página siguiente; mientras tanto, la base trae una <strong>vista</strong> que ya las junta. Una vista es una consulta guardada con nombre: la usas como si fuera una tabla, pero no guarda datos propios.</p>
+<pre><code class="language-sql" data-ejecutar="filas=3">SELECT *
+FROM ventas_detalle
+LIMIT 3;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>pedido_id</th><th class=num>linea</th><th>fecha</th><th>canal</th><th>medio_pago</th><th>estado</th><th class=num>cliente_id</th><th class=num>vendedor_id</th><th class=num>sucursal_id</th><th>sucursal</th><th>region</th><th class=num>producto_id</th><th>producto</th><th>categoria</th><th>subcategoria</th><th class=num>cantidad</th><th class=num>precio_unitario</th><th class=num>descuento</th><th class=num>monto</th><th class=num>costo</th></tr></thead><tbody><tr><td class=num>1</td><td class=num>1</td><td>2025-01-02</td><td>Tienda</td><td>Transferencia</td><td>Entregado</td><td class=num>2238</td><td class=num>5</td><td class=num>1</td><td>Copihue Santiago Centro</td><td>Metropolitana</td><td class=num>16</td><td>Juego llaves combinadas 12 piezas</td><td>Herramientas</td><td>Manuales</td><td class=num>2</td><td class=num>23990</td><td class=num>0.05</td><td class=num>45581.00</td><td class=num>30880</td></tr><tr><td class=num>1</td><td class=num>2</td><td>2025-01-02</td><td>Tienda</td><td>Transferencia</td><td>Entregado</td><td class=num>2238</td><td class=num>5</td><td class=num>1</td><td>Copihue Santiago Centro</td><td>Metropolitana</td><td class=num>28</td><td>Esmalte sintético 1/4 gal</td><td>Pinturas</td><td>Exterior</td><td class=num>3</td><td class=num>8990</td><td class=num>0.05</td><td class=num>25621.50</td><td class=num>16470</td></tr><tr><td class=num>1</td><td class=num>3</td><td>2025-01-02</td><td>Tienda</td><td>Transferencia</td><td>Entregado</td><td class=num>2238</td><td class=num>5</td><td class=num>1</td><td>Copihue Santiago Centro</td><td>Metropolitana</td><td class=num>43</td><td>Tubo PPR 20 mm 4 m</td><td>Gasfitería</td><td>Cañerías</td><td class=num>3</td><td class=num>6990</td><td class=num>0.05</td><td class=num>19921.50</td><td class=num>11220</td></tr></tbody></table></div><p class="pie-resultado">3 filas.</p></div><!--/resultado-->
+<p>Cada fila es un producto vendido. Las columnas que más vas a usar:</p>
+<ul>
+<li><code>monto</code>: la venta neta de esa línea, <code>cantidad × precio_unitario × (1 − descuento)</code>.</li>
+<li><code>costo</code>: lo que le costó a la tienda, <code>cantidad × costo_unitario</code>.</li>
+<li><code>estado</code>: solo los pedidos <code>'Entregado'</code> son venta real. Los cancelados y devueltos se excluyen de la venta.</li>
+</ul>
+<aside class="clave"><strong>Antes de sumar, pregunta qué cuenta como venta</strong>En cualquier empresa, la pregunta "¿cuánto vendimos?" esconde decisiones: ¿con o sin IVA?, ¿con devoluciones?, ¿por fecha del pedido o de la entrega? Aquí la regla es: venta = <code>monto</code> de pedidos entregados. Cuando hagas tu práctica, pregunta cuál es la regla oficial antes de entregar un número.</aside>
+
+<h2 id="agregadas">Funciones de agregación</h2>
+<p>Una función de agregación toma muchas filas y devuelve un solo valor:</p>
+<div class="tabla"><table>
+<thead><tr><th>Función</th><th>Qué devuelve</th></tr></thead>
+<tbody>
+<tr><td><code>count(*)</code></td><td>Cantidad de filas</td></tr>
+<tr><td><code>count(columna)</code></td><td>Filas donde esa columna no es NULL</td></tr>
+<tr><td><code>count(DISTINCT columna)</code></td><td>Valores distintos</td></tr>
+<tr><td><code>sum</code>, <code>avg</code>, <code>min</code>, <code>max</code></td><td>Suma, promedio, mínimo y máximo (ignoran los NULL)</td></tr>
+</tbody></table></div>
+<pre><code class="language-sql" data-ejecutar>SELECT count(*)                  AS lineas,
+       count(DISTINCT pedido_id) AS pedidos,
+       sum(cantidad)             AS unidades,
+       round(sum(monto))         AS venta,
+       min(fecha)                AS primera_fecha,
+       max(fecha)                AS ultima_fecha
+FROM ventas_detalle
+WHERE estado = 'Entregado';</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>lineas</th><th class=num>pedidos</th><th class=num>unidades</th><th class=num>venta</th><th>primera_fecha</th><th>ultima_fecha</th></tr></thead><tbody><tr><td class=num>47347</td><td class=num>20388</td><td class=num>94633</td><td class=num>1418623721</td><td>2025-01-02</td><td>2026-11-30</td></tr></tbody></table></div><p class="pie-resultado">1 fila.</p></div><!--/resultado-->
+<p>Fíjate en la diferencia entre líneas y pedidos: un pedido tiene varias líneas. Si alguien te pregunta "¿cuántas ventas hubo?", hay que contar pedidos distintos, no filas.</p>
+
+<h2 id="group-by">GROUP BY: un resumen por grupo</h2>
+<p><code>GROUP BY</code> separa las filas en grupos y calcula las agregaciones para cada grupo. El resultado tiene una fila por grupo.</p>
+<pre><code class="language-sql" data-ejecutar>SELECT categoria,
+       count(*)                 AS productos,
+       round(avg(precio_lista)) AS precio_promedio,
+       min(precio_lista)        AS minimo,
+       max(precio_lista)        AS maximo
+FROM productos
+GROUP BY categoria
+ORDER BY productos DESC;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>categoria</th><th class=num>productos</th><th class=num>precio_promedio</th><th class=num>minimo</th><th class=num>maximo</th></tr></thead><tbody><tr><td>Herramientas</td><td class=num>22</td><td class=num>26481</td><td class=num>1290</td><td class=num>99990</td></tr><tr><td>Electrohogar</td><td class=num>18</td><td class=num>56768</td><td class=num>14990</td><td class=num>149990</td></tr><tr><td>Electricidad</td><td class=num>16</td><td class=num>18615</td><td class=num>1490</td><td class=num>69990</td></tr><tr><td>Gasfitería</td><td class=num>15</td><td class=num>22563</td><td class=num>590</td><td class=num>159990</td></tr><tr><td>Jardín</td><td class=num>14</td><td class=num>21776</td><td class=num>4990</td><td class=num>119990</td></tr><tr><td>Pinturas</td><td class=num>14</td><td class=num>15261</td><td class=num>2290</td><td class=num>49990</td></tr><tr><td>Hogar</td><td class=num>12</td><td class=num>18157</td><td class=num>5990</td><td class=num>34990</td></tr></tbody></table></div><p class="pie-resultado">7 filas.</p></div><!--/resultado-->
+<p>La regla de oro: <strong>cada columna del SELECT tiene que estar en el GROUP BY o dentro de una agregación</strong>. Si no, el motor no sabe qué valor mostrar, porque cada grupo tiene muchos.</p>
+<pre><code class="language-sql" data-ejecutar="error">SELECT categoria, nombre, count(*)
+FROM productos
+GROUP BY categoria;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Lo que responde PostgreSQL</p><pre class="salida"><code class="nohighlight">ERROR:  column &quot;productos.nombre&quot; must appear in the GROUP BY clause or be used in an aggregate function</code></pre></div><!--/resultado-->
+<h3>Agrupar por fecha</h3>
+<p>Para un reporte anual o mensual, agrupa por <code>extract(year ...)</code> o por <code>date_trunc('month', ...)</code>:</p>
+<pre><code class="language-sql" data-ejecutar>SELECT extract(year FROM fecha) AS anio,
+       round(sum(monto))        AS venta
+FROM ventas_detalle
+WHERE estado = 'Entregado'
+GROUP BY anio
+ORDER BY anio;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>anio</th><th class=num>venta</th></tr></thead><tbody><tr><td class=num>2025</td><td class=num>703650113</td></tr><tr><td class=num>2026</td><td class=num>714973608</td></tr></tbody></table></div><p class="pie-resultado">2 filas.</p></div><!--/resultado-->
+<p>Ojo: 2026 tiene datos solo hasta noviembre, así que esta comparación no es justa. Lo correcto sería comparar enero a noviembre de ambos años; lo harás en los ejercicios.</p>
+<pre><code class="language-sql" data-ejecutar="filas=12">SELECT date_trunc('month', fecha)::date AS mes,
+       count(DISTINCT pedido_id)        AS pedidos,
+       round(sum(monto))                AS venta
+FROM ventas_detalle
+WHERE estado = 'Entregado'
+  AND fecha &gt;= '2026-01-01'
+GROUP BY mes
+ORDER BY mes;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>mes</th><th class=num>pedidos</th><th class=num>venta</th></tr></thead><tbody><tr><td>2026-01-01</td><td class=num>794</td><td class=num>54865272</td></tr><tr><td>2026-02-01</td><td class=num>685</td><td class=num>46694224</td></tr><tr><td>2026-03-01</td><td class=num>818</td><td class=num>53755875</td></tr><tr><td>2026-04-01</td><td class=num>872</td><td class=num>59051202</td></tr><tr><td>2026-05-01</td><td class=num>950</td><td class=num>68675547</td></tr><tr><td>2026-06-01</td><td class=num>1066</td><td class=num>76826519</td></tr><tr><td>2026-07-01</td><td class=num>922</td><td class=num>66816474</td></tr><tr><td>2026-08-01</td><td class=num>969</td><td class=num>69339990</td></tr><tr><td>2026-09-01</td><td class=num>933</td><td class=num>66993987</td></tr><tr><td>2026-10-01</td><td class=num>1105</td><td class=num>74590682</td></tr><tr><td>2026-11-01</td><td class=num>1119</td><td class=num>77363838</td></tr></tbody></table></div><p class="pie-resultado">11 filas.</p></div><!--/resultado-->
+<aside class="nota"><strong>Alias en el GROUP BY</strong>PostgreSQL acepta <code>GROUP BY mes</code> usando el alias del SELECT. Otros motores, como SQL Server, no lo aceptan: ahí se repite la expresión completa. También puedes escribir <code>GROUP BY 1</code> (la primera columna del SELECT), pero se entiende peor.</aside>
+<h3>Agrupar por varias columnas</h3>
+<pre><code class="language-sql" data-ejecutar="filas=12">SELECT canal,
+       medio_pago,
+       count(DISTINCT pedido_id) AS pedidos
+FROM ventas_detalle
+WHERE fecha &gt;= '2026-01-01'
+GROUP BY canal, medio_pago
+ORDER BY canal, pedidos DESC;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>canal</th><th>medio_pago</th><th class=num>pedidos</th></tr></thead><tbody><tr><td>App</td><td>Crédito</td><td class=num>743</td></tr><tr><td>App</td><td>Débito</td><td class=num>485</td></tr><tr><td>App</td><td>Transferencia</td><td class=num>136</td></tr><tr><td>Tienda</td><td>Débito</td><td class=num>3539</td></tr><tr><td>Tienda</td><td>Crédito</td><td class=num>2742</td></tr><tr><td>Tienda</td><td>Efectivo</td><td class=num>1030</td></tr><tr><td>Tienda</td><td>Transferencia</td><td class=num>926</td></tr><tr><td>Web</td><td>Crédito</td><td class=num>800</td></tr><tr><td>Web</td><td>Débito</td><td class=num>482</td></tr><tr><td>Web</td><td>Transferencia</td><td class=num>158</td></tr></tbody></table></div><p class="pie-resultado">10 filas.</p></div><!--/resultado-->
+
+<h2 id="having">HAVING: filtrar grupos</h2>
+<p><code>WHERE</code> filtra filas <em>antes</em> de agrupar; <code>HAVING</code> filtra grupos <em>después</em>, y por eso puede usar agregaciones. Recuerda el orden de ejecución: <code>FROM</code> → <code>WHERE</code> → <code>GROUP BY</code> → <code>HAVING</code> → <code>SELECT</code>.</p>
+<pre><code class="language-sql" data-ejecutar>SELECT categoria,
+       round(sum(monto)) AS venta
+FROM ventas_detalle
+WHERE estado = 'Entregado'
+  AND fecha &gt;= '2026-01-01'
+GROUP BY categoria
+HAVING sum(monto) &gt; 100000000
+ORDER BY venta DESC;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>categoria</th><th class=num>venta</th></tr></thead><tbody><tr><td>Herramientas</td><td class=num>167538391</td></tr><tr><td>Electrohogar</td><td class=num>147613178</td></tr><tr><td>Electricidad</td><td class=num>136703515</td></tr></tbody></table></div><p class="pie-resultado">3 filas.</p></div><!--/resultado-->
+<p>Si puedes filtrar con <code>WHERE</code>, hazlo ahí: el motor trabaja con menos filas desde el principio.</p>
+
+<h2 id="metricas">Las métricas que más se piden</h2>
+<h3>Ticket promedio</h3>
+<p>Es la venta dividida por la cantidad de pedidos: cuánto gasta en promedio cada compra.</p>
+<pre><code class="language-sql" data-ejecutar>SELECT canal,
+       count(DISTINCT pedido_id)                       AS pedidos,
+       round(sum(monto))                               AS venta,
+       round(sum(monto) / count(DISTINCT pedido_id))   AS ticket_promedio
+FROM ventas_detalle
+WHERE estado = 'Entregado'
+  AND fecha &gt;= '2026-01-01'
+GROUP BY canal
+ORDER BY venta DESC;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>canal</th><th class=num>pedidos</th><th class=num>venta</th><th class=num>ticket_promedio</th></tr></thead><tbody><tr><td>Tienda</td><td class=num>7702</td><td class=num>538010404</td><td class=num>69853</td></tr><tr><td>App</td><td class=num>1238</td><td class=num>89533077</td><td class=num>72321</td></tr><tr><td>Web</td><td class=num>1293</td><td class=num>87430128</td><td class=num>67618</td></tr></tbody></table></div><p class="pie-resultado">3 filas.</p></div><!--/resultado-->
+<p>No es lo mismo que <code>avg(monto)</code>, que sería el promedio por línea. Es un error muy común.</p>
+<h3>Margen</h3>
+<pre><code class="language-sql" data-ejecutar>SELECT categoria,
+       round(sum(monto))                              AS venta,
+       round(sum(monto - costo))                      AS margen,
+       round(100 * sum(monto - costo) / sum(monto), 1) AS margen_pct
+FROM ventas_detalle
+WHERE estado = 'Entregado'
+  AND fecha &gt;= '2026-01-01'
+GROUP BY categoria
+ORDER BY margen_pct;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>categoria</th><th class=num>venta</th><th class=num>margen</th><th class=num>margen_pct</th></tr></thead><tbody><tr><td>Electrohogar</td><td class=num>147613178</td><td class=num>33754298</td><td class=num>22.9</td></tr><tr><td>Herramientas</td><td class=num>167538391</td><td class=num>58364921</td><td class=num>34.8</td></tr><tr><td>Jardín</td><td class=num>67490979</td><td class=num>26990149</td><td class=num>40.0</td></tr><tr><td>Pinturas</td><td class=num>77007080</td><td class=num>30881320</td><td class=num>40.1</td></tr><tr><td>Gasfitería</td><td class=num>62939940</td><td class=num>26421150</td><td class=num>42.0</td></tr><tr><td>Electricidad</td><td class=num>136703515</td><td class=num>62312515</td><td class=num>45.6</td></tr><tr><td>Hogar</td><td class=num>55680526</td><td class=num>26320066</td><td class=num>47.3</td></tr></tbody></table></div><p class="pie-resultado">7 filas.</p></div><!--/resultado-->
+<p>Electrohogar vende mucho pero deja poco margen. Es justamente el tipo de hallazgo que se espera de un practicante: no solo el número, sino qué significa.</p>
+
+<h2 id="condicional">Agregaciones condicionales</h2>
+<p>A veces quieres varias sumas en la misma fila, cada una con su propia condición: venta en tienda y venta online, o 2025 contra 2026. PostgreSQL tiene <code>FILTER</code>, que es lo más claro:</p>
+<pre><code class="language-sql" data-ejecutar>SELECT categoria,
+       round(sum(monto) FILTER (WHERE canal = 'Tienda'))       AS venta_tienda,
+       round(sum(monto) FILTER (WHERE canal IN ('Web', 'App'))) AS venta_online
+FROM ventas_detalle
+WHERE estado = 'Entregado'
+  AND fecha &gt;= '2026-01-01'
+GROUP BY categoria
+ORDER BY categoria;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>categoria</th><th class=num>venta_tienda</th><th class=num>venta_online</th></tr></thead><tbody><tr><td>Electricidad</td><td class=num>100878894</td><td class=num>35824621</td></tr><tr><td>Electrohogar</td><td class=num>113350819</td><td class=num>34262359</td></tr><tr><td>Gasfitería</td><td class=num>47633361</td><td class=num>15306579</td></tr><tr><td>Herramientas</td><td class=num>125985328</td><td class=num>41553063</td></tr><tr><td>Hogar</td><td class=num>42217729</td><td class=num>13462798</td></tr><tr><td>Jardín</td><td class=num>50283418</td><td class=num>17207561</td></tr><tr><td>Pinturas</td><td class=num>57660856</td><td class=num>19346224</td></tr></tbody></table></div><p class="pie-resultado">7 filas.</p></div><!--/resultado-->
+<p>En otros motores no existe <code>FILTER</code>, pero el mismo resultado se logra con <code>CASE</code> dentro de la suma. Conviene que conozcas las dos formas:</p>
+<pre><code class="language-sql" data-ejecutar>SELECT categoria,
+       round(sum(CASE WHEN canal = 'Tienda' THEN monto ELSE 0 END)) AS venta_tienda,
+       round(sum(CASE WHEN canal &lt;&gt; 'Tienda' THEN monto ELSE 0 END)) AS venta_online
+FROM ventas_detalle
+WHERE estado = 'Entregado'
+  AND fecha &gt;= '2026-01-01'
+GROUP BY categoria
+ORDER BY categoria;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>categoria</th><th class=num>venta_tienda</th><th class=num>venta_online</th></tr></thead><tbody><tr><td>Electricidad</td><td class=num>100878894</td><td class=num>35824621</td></tr><tr><td>Electrohogar</td><td class=num>113350819</td><td class=num>34262359</td></tr><tr><td>Gasfitería</td><td class=num>47633361</td><td class=num>15306579</td></tr><tr><td>Herramientas</td><td class=num>125985328</td><td class=num>41553063</td></tr><tr><td>Hogar</td><td class=num>42217729</td><td class=num>13462798</td></tr><tr><td>Jardín</td><td class=num>50283418</td><td class=num>17207561</td></tr><tr><td>Pinturas</td><td class=num>57660856</td><td class=num>19346224</td></tr></tbody></table></div><p class="pie-resultado">7 filas.</p></div><!--/resultado-->
+<h3>Tasas y porcentajes</h3>
+<p>Una tasa es una cuenta condicional dividida por el total. Multiplica por <code>100.0</code> para no caer en la división entera:</p>
+<pre><code class="language-sql" data-ejecutar>SELECT categoria,
+       count(*)                                         AS lineas,
+       count(*) FILTER (WHERE estado = 'Devuelto')      AS devueltas,
+       round(100.0 * count(*) FILTER (WHERE estado = 'Devuelto') / count(*), 1) AS tasa_devolucion_pct
+FROM ventas_detalle
+GROUP BY categoria
+ORDER BY tasa_devolucion_pct DESC;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>categoria</th><th class=num>lineas</th><th class=num>devueltas</th><th class=num>tasa_devolucion_pct</th></tr></thead><tbody><tr><td>Electrohogar</td><td class=num>6453</td><td class=num>399</td><td class=num>6.2</td></tr><tr><td>Jardín</td><td class=num>4500</td><td class=num>152</td><td class=num>3.4</td></tr><tr><td>Hogar</td><td class=num>4507</td><td class=num>151</td><td class=num>3.4</td></tr><tr><td>Pinturas</td><td class=num>7253</td><td class=num>250</td><td class=num>3.4</td></tr><tr><td>Herramientas</td><td class=num>10243</td><td class=num>344</td><td class=num>3.4</td></tr><tr><td>Electricidad</td><td class=num>11765</td><td class=num>392</td><td class=num>3.3</td></tr><tr><td>Gasfitería</td><td class=num>6502</td><td class=num>211</td><td class=num>3.2</td></tr></tbody></table></div><p class="pie-resultado">7 filas.</p></div><!--/resultado-->
+<aside class="nota"><strong>Dividir sin miedo a cero</strong>Si un grupo puede tener cero en el divisor, la consulta se cae con <code>division by zero</code>. <code>nullif(x, 0)</code> convierte el cero en NULL y la división da NULL en vez de error: <code>sum(a) / nullif(sum(b), 0)</code>.</aside>
+
+<h2 id="rollup">Subtotales con ROLLUP</h2>
+<p><code>ROLLUP</code> agrega una fila de total (o subtotales, si agrupas por varias columnas). En esa fila, la columna agrupada queda en NULL; con <code>coalesce</code> le pones nombre.</p>
+<pre><code class="language-sql" data-ejecutar>SELECT coalesce(canal, 'TOTAL') AS canal,
+       round(sum(monto))        AS venta
+FROM ventas_detalle
+WHERE estado = 'Entregado'
+  AND fecha &gt;= '2026-01-01'
+GROUP BY ROLLUP (canal)
+ORDER BY venta;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>canal</th><th class=num>venta</th></tr></thead><tbody><tr><td>Web</td><td class=num>87430128</td></tr><tr><td>App</td><td class=num>89533077</td></tr><tr><td>Tienda</td><td class=num>538010404</td></tr><tr><td>TOTAL</td><td class=num>714973608</td></tr></tbody></table></div><p class="pie-resultado">4 filas.</p></div><!--/resultado-->
+
+<h2 id="ejercicios">Ejercicios</h2>
+<p>Salvo que diga otra cosa, "venta" es la suma de <code>monto</code> de los pedidos entregados.</p>
+
+<div class="ejercicio">
+<p><span class="num-ej">1.</span> ¿Cuántos clientes hay de cada segmento?</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>SELECT segmento, count(*) AS clientes
+FROM clientes
+GROUP BY segmento;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>segmento</th><th class=num>clientes</th></tr></thead><tbody><tr><td>Persona</td><td class=num>2911</td></tr><tr><td>Empresa</td><td class=num>289</td></tr></tbody></table></div><p class="pie-resultado">2 filas.</p></div><!--/resultado-->
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">2.</span> ¿Cuántos pedidos hubo en 2026 con cada medio de pago, considerando todos los estados? De mayor a menor.</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>SELECT medio_pago, count(*) AS pedidos
+FROM pedidos
+WHERE fecha &gt;= '2026-01-01'
+GROUP BY medio_pago
+ORDER BY pedidos DESC;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>medio_pago</th><th class=num>pedidos</th></tr></thead><tbody><tr><td>Débito</td><td class=num>4506</td></tr><tr><td>Crédito</td><td class=num>4285</td></tr><tr><td>Transferencia</td><td class=num>1220</td></tr><tr><td>Efectivo</td><td class=num>1030</td></tr></tbody></table></div><p class="pie-resultado">4 filas.</p></div><!--/resultado-->
+<p>Aquí no hace falta <code>DISTINCT</code>: en la tabla <code>pedidos</code> cada fila ya es un pedido.</p>
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">3.</span> Calcula la venta de 2025 de cada sucursal, de mayor a menor.</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>SELECT sucursal,
+       round(sum(monto)) AS venta_2025
+FROM ventas_detalle
+WHERE estado = 'Entregado'
+  AND fecha &gt;= '2025-01-01' AND fecha &lt; '2026-01-01'
+GROUP BY sucursal
+ORDER BY venta_2025 DESC;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>sucursal</th><th class=num>venta_2025</th></tr></thead><tbody><tr><td>Copihue Online</td><td class=num>151107682</td></tr><tr><td>Copihue Santiago Centro</td><td class=num>101836650</td></tr><tr><td>Copihue Puente Alto</td><td class=num>80533423</td></tr><tr><td>Copihue Maipú</td><td class=num>78822637</td></tr><tr><td>Copihue Viña del Mar</td><td class=num>75817123</td></tr><tr><td>Copihue Concepción</td><td class=num>61288764</td></tr><tr><td>Copihue Antofagasta</td><td class=num>56851238</td></tr><tr><td>Copihue La Serena</td><td class=num>50215484</td></tr><tr><td>Copihue Temuco</td><td class=num>47177114</td></tr></tbody></table></div><p class="pie-resultado">9 filas.</p></div><!--/resultado-->
+<p>Puerto Montt no aparece porque abrió en marzo de 2026.</p>
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">4.</span> ¿Qué porcentaje de los pedidos se cancela en cada canal?</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>SELECT canal,
+       count(*) AS pedidos,
+       round(100.0 * count(*) FILTER (WHERE estado = 'Cancelado') / count(*), 1) AS cancelados_pct
+FROM pedidos
+GROUP BY canal
+ORDER BY cancelados_pct DESC;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>canal</th><th class=num>pedidos</th><th class=num>cancelados_pct</th></tr></thead><tbody><tr><td>App</td><td class=num>2121</td><td class=num>6.2</td></tr><tr><td>Web</td><td class=num>3046</td><td class=num>5.8</td></tr><tr><td>Tienda</td><td class=num>16801</td><td class=num>3.1</td></tr></tbody></table></div><p class="pie-resultado">3 filas.</p></div><!--/resultado-->
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">5.</span> ¿Cuáles son las 5 subcategorías con más unidades vendidas en 2026?</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>SELECT categoria,
+       subcategoria,
+       sum(cantidad) AS unidades
+FROM ventas_detalle
+WHERE estado = 'Entregado'
+  AND fecha &gt;= '2026-01-01'
+GROUP BY categoria, subcategoria
+ORDER BY unidades DESC
+LIMIT 5;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>categoria</th><th>subcategoria</th><th class=num>unidades</th></tr></thead><tbody><tr><td>Electricidad</td><td>Enchufes y protecciones</td><td class=num>6690</td></tr><tr><td>Pinturas</td><td>Accesorios de pintura</td><td class=num>4486</td></tr><tr><td>Herramientas</td><td>Manuales</td><td class=num>4134</td></tr><tr><td>Electricidad</td><td>Iluminación</td><td class=num>3434</td></tr><tr><td>Gasfitería</td><td>Cañerías</td><td class=num>2957</td></tr></tbody></table></div><p class="pie-resultado">5 filas.</p></div><!--/resultado-->
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">6.</span> En las tiendas físicas, ¿qué día de la semana se vende más? Usa 2026 y muestra también la cantidad de pedidos.</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>SELECT extract(isodow FROM fecha) AS dia_semana,
+       count(DISTINCT pedido_id)  AS pedidos,
+       round(sum(monto))          AS venta
+FROM ventas_detalle
+WHERE estado = 'Entregado'
+  AND canal = 'Tienda'
+  AND fecha &gt;= '2026-01-01'
+GROUP BY dia_semana
+ORDER BY dia_semana;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>dia_semana</th><th class=num>pedidos</th><th class=num>venta</th></tr></thead><tbody><tr><td class=num>1</td><td class=num>897</td><td class=num>60387761</td></tr><tr><td class=num>2</td><td class=num>983</td><td class=num>70492092</td></tr><tr><td class=num>3</td><td class=num>1000</td><td class=num>70199033</td></tr><tr><td class=num>4</td><td class=num>1023</td><td class=num>68427638</td></tr><tr><td class=num>5</td><td class=num>1142</td><td class=num>81143745</td></tr><tr><td class=num>6</td><td class=num>1524</td><td class=num>105918169</td></tr><tr><td class=num>7</td><td class=num>1133</td><td class=num>81441968</td></tr></tbody></table></div><p class="pie-resultado">7 filas.</p></div><!--/resultado-->
+<p>El sábado (6) es el día fuerte. Un dato así sirve, por ejemplo, para decidir cuántos vendedores poner cada día.</p>
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">7.</span> ¿En qué meses de 2025 la venta superó los 60 millones?</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>SELECT date_trunc('month', fecha)::date AS mes,
+       round(sum(monto))                AS venta
+FROM ventas_detalle
+WHERE estado = 'Entregado'
+  AND fecha &lt; '2026-01-01'
+GROUP BY mes
+HAVING sum(monto) &gt; 60000000
+ORDER BY mes;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>mes</th><th class=num>venta</th></tr></thead><tbody><tr><td>2025-05-01</td><td class=num>62169946</td></tr><tr><td>2025-06-01</td><td class=num>65240296</td></tr><tr><td>2025-07-01</td><td class=num>62770443</td></tr><tr><td>2025-09-01</td><td class=num>60582704</td></tr><tr><td>2025-10-01</td><td class=num>60471803</td></tr><tr><td>2025-11-01</td><td class=num>63646489</td></tr><tr><td>2025-12-01</td><td class=num>78571601</td></tr></tbody></table></div><p class="pie-resultado">7 filas.</p></div><!--/resultado-->
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">8.</span> Compara enero a noviembre de 2025 con enero a noviembre de 2026: venta de cada año por categoría, en una sola fila por categoría.</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>SELECT categoria,
+       round(sum(monto) FILTER (WHERE fecha &lt; '2025-12-01'))  AS ene_nov_2025,
+       round(sum(monto) FILTER (WHERE fecha &gt;= '2026-01-01')) AS ene_nov_2026
+FROM ventas_detalle
+WHERE estado = 'Entregado'
+GROUP BY categoria
+ORDER BY ene_nov_2026 DESC;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>categoria</th><th class=num>ene_nov_2025</th><th class=num>ene_nov_2026</th></tr></thead><tbody><tr><td>Herramientas</td><td class=num>151334181</td><td class=num>167538391</td></tr><tr><td>Electrohogar</td><td class=num>138796944</td><td class=num>147613178</td></tr><tr><td>Electricidad</td><td class=num>117292099</td><td class=num>136703515</td></tr><tr><td>Pinturas</td><td class=num>61208311</td><td class=num>77007080</td></tr><tr><td>Jardín</td><td class=num>58057286</td><td class=num>67490979</td></tr><tr><td>Gasfitería</td><td class=num>53575125</td><td class=num>62939940</td></tr><tr><td>Hogar</td><td class=num>44814568</td><td class=num>55680526</td></tr></tbody></table></div><p class="pie-resultado">7 filas.</p></div><!--/resultado-->
+<p>Para calcular el crecimiento en la misma consulta tendrías que repetir las dos expresiones. Con un <code>WITH</code> queda mucho más limpio; lo ves en la página 5.</p>
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">9.</span> ¿Qué clientes hicieron más de 100 pedidos en total? Ordénalos de más a menos pedidos.</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>SELECT cliente_id,
+       count(*) AS pedidos
+FROM pedidos
+GROUP BY cliente_id
+HAVING count(*) &gt; 100
+ORDER BY pedidos DESC;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>cliente_id</th><th class=num>pedidos</th></tr></thead><tbody><tr><td class=num>145</td><td class=num>184</td></tr><tr><td class=num>1140</td><td class=num>171</td></tr><tr><td class=num>785</td><td class=num>139</td></tr><tr><td class=num>1192</td><td class=num>126</td></tr><tr><td class=num>1655</td><td class=num>117</td></tr><tr><td class=num>310</td><td class=num>112</td></tr><tr><td class=num>2484</td><td class=num>110</td></tr><tr><td class=num>2026</td><td class=num>103</td></tr></tbody></table></div><p class="pie-resultado">8 filas.</p></div><!--/resultado-->
+<p>Todavía no sabes sus nombres porque están en otra tabla. En la página siguiente lo resuelves con un <code>JOIN</code>.</p>
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">10.</span> Del 1 al 3 de junio de 2026 hubo un evento de descuentos online. Para esos días, muestra por canal los pedidos, la venta y el descuento promedio de las líneas, en porcentaje.</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>SELECT canal,
+       count(DISTINCT pedido_id)       AS pedidos,
+       round(sum(monto))               AS venta,
+       round(100 * avg(descuento), 1)  AS descuento_promedio_pct
+FROM ventas_detalle
+WHERE estado = 'Entregado'
+  AND fecha BETWEEN '2026-06-01' AND '2026-06-03'
+GROUP BY canal
+ORDER BY venta DESC;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>canal</th><th class=num>pedidos</th><th class=num>venta</th><th class=num>descuento_promedio_pct</th></tr></thead><tbody><tr><td>Tienda</td><td class=num>74</td><td class=num>6042930</td><td class=num>3.5</td></tr><tr><td>App</td><td class=num>40</td><td class=num>2759809</td><td class=num>14.9</td></tr><tr><td>Web</td><td class=num>41</td><td class=num>2609059</td><td class=num>17.7</td></tr></tbody></table></div><p class="pie-resultado">3 filas.</p></div><!--/resultado-->
+<p>Aquí <code>BETWEEN</code> está bien porque <code>fecha</code> es de tipo <code>date</code>, sin hora.</p>
+</details></div>
+
+<h2 id="documentacion">Para profundizar</h2>
+<ul>
+<li><a href="https://www.postgresql.org/docs/current/tutorial-agg.html">Funciones de agregación</a>, del tutorial oficial.</li>
+<li><a href="https://www.postgresql.org/docs/current/functions-aggregate.html">Lista completa de agregaciones</a> (incluye <code>string_agg</code> y percentiles).</li>
+<li><a href="https://www.postgresql.org/docs/current/queries-table-expressions.html#QUERIES-GROUPING-SETS">GROUPING SETS, CUBE y ROLLUP</a>.</li>
+</ul>
+
+<div class="fin-pagina"><button class="marcar" type="button">Marcar como terminada</button></div>
+<nav class="anterior-siguiente" aria-label="Páginas anterior y siguiente"></nav>
+</main>
+<footer class="pie">Guía de estudio para prácticas de informática · Los datos de práctica son ficticios.</footer>
+</body>
+</html>

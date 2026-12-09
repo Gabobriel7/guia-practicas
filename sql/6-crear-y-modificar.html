@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="es" data-raiz="..">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crear tablas y modificar datos · Guía de prácticas</title>
+<meta name="description" content="CREATE TABLE con restricciones, INSERT, UPDATE, DELETE, transacciones, ON CONFLICT, vistas, índices con EXPLAIN, permisos de solo lectura, respaldos y exportar a CSV en PostgreSQL.">
+<link rel="icon" href="../assets/icono.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/estilo.css">
+<script>try{var t=JSON.parse(localStorage.getItem("guia-practicas:tema"));if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" defer></script>
+<script src="../assets/paginas.js" defer></script>
+<script src="../assets/guia.js" defer></script>
+</head>
+<body>
+<!--preparar-sql:
+DROP SCHEMA IF EXISTS practica CASCADE;
+DROP INDEX IF EXISTS idx_pedidos_fecha;
+DROP INDEX IF EXISTS idx_detalle_producto;
+DO $$ BEGIN
+  IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'lector_bi') THEN
+    EXECUTE 'DROP OWNED BY lector_bi';
+    EXECUTE 'DROP ROLE lector_bi';
+  END IF;
+END $$;
+-->
+<a class="saltar" href="#contenido">Saltar al contenido</a>
+<header class="barra">
+<button class="boton-barra menu-boton" type="button" aria-controls="menu" aria-expanded="false">Menú</button>
+<a class="marca" href="../index.html">Guía de <span>prácticas</span></a>
+<button class="boton-barra tema-boton" type="button" aria-label="Cambiar entre tema claro y oscuro">Tema</button>
+</header>
+<nav id="menu" class="menu" aria-label="Contenido de la guía"></nav>
+<main id="contenido" class="pagina">
+<p class="migas">SQL y PostgreSQL · 6 de 7</p>
+<h1>Crear tablas y modificar datos</h1>
+<p class="bajada">Hasta aquí solo leíste datos. Ahora vas a crear tablas con reglas, cargar y cambiar datos sin romper nada, y lo que se espera de cualquiera que toque una base real: transacciones, índices, permisos y respaldos.</p>
+
+<div class="ficha">
+<div><strong>Tiempo</strong>4 horas</div>
+<div><strong>Necesitas</strong>El <a href="1-bases-de-datos.html">repaso de bases de datos</a> fresco</div>
+<div><strong>Al terminar sabrás</strong>Diseñar y crear una base pequeña, y modificarla con seguridad</div>
+</div>
+<nav class="indice-pagina" aria-label="En esta página"></nav>
+
+<h2 id="esquema">Un espacio aparte para practicar</h2>
+<p>Un <strong>esquema</strong> es una carpeta dentro de la base. Las tablas de la tienda están en el esquema <code>public</code>, que es el que se usa por defecto. Para practicar sin tocarlas, crea otro esquema y nombra las tablas con el prefijo <code>practica.</code>. Si algo sale mal, lo borras completo con <code>DROP SCHEMA practica CASCADE;</code> y empiezas de nuevo.</p>
+<pre><code class="language-sql" data-ejecutar>CREATE SCHEMA practica;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Lo que responde PostgreSQL</p><pre class="salida"><code class="nohighlight">CREATE SCHEMA</code></pre></div><!--/resultado-->
+
+<h2 id="create">CREATE TABLE con reglas</h2>
+<p>Vas a armar la base de una biblioteca pequeña: socios, libros y préstamos. Fíjate en que las reglas del negocio quedan escritas en la tabla, y el motor las hace cumplir siempre, venga el dato de donde venga.</p>
+<pre><code class="language-sql" data-ejecutar>CREATE TABLE practica.socios (
+    socio_id   integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    nombre     text NOT NULL,
+    correo     text NOT NULL UNIQUE,
+    fecha_alta date NOT NULL DEFAULT current_date
+);
+
+CREATE TABLE practica.libros (
+    libro_id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    titulo   text    NOT NULL,
+    autor    text    NOT NULL,
+    anio     integer CHECK (anio BETWEEN 1450 AND 2100),
+    copias   integer NOT NULL DEFAULT 1 CHECK (copias &gt;= 0)
+);
+
+CREATE TABLE practica.prestamos (
+    prestamo_id      integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    libro_id         integer NOT NULL REFERENCES practica.libros (libro_id),
+    socio_id         integer NOT NULL REFERENCES practica.socios (socio_id),
+    fecha_prestamo   date    NOT NULL DEFAULT current_date,
+    fecha_devolucion date,
+    CHECK (fecha_devolucion IS NULL OR fecha_devolucion &gt;= fecha_prestamo)
+);</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Lo que responde PostgreSQL</p><pre class="salida"><code class="nohighlight">CREATE TABLE</code></pre></div><!--/resultado-->
+<div class="tabla"><table>
+<thead><tr><th>Regla</th><th>Qué asegura</th></tr></thead>
+<tbody>
+<tr><td><code>GENERATED ALWAYS AS IDENTITY</code></td><td>El número lo pone la base (1, 2, 3...). Es la forma moderna de lo que antes se hacía con <code>serial</code>.</td></tr>
+<tr><td><code>PRIMARY KEY</code></td><td>Único y nunca vacío. Crea un índice automáticamente.</td></tr>
+<tr><td><code>NOT NULL</code></td><td>El dato es obligatorio.</td></tr>
+<tr><td><code>UNIQUE</code></td><td>No se repite: dos socios no pueden tener el mismo correo.</td></tr>
+<tr><td><code>DEFAULT</code></td><td>Valor que se usa si no lo indicas.</td></tr>
+<tr><td><code>CHECK</code></td><td>Cualquier condición: años razonables, copias no negativas, devolución posterior al préstamo.</td></tr>
+<tr><td><code>REFERENCES</code></td><td>Clave foránea: no hay préstamo de un libro o socio que no exista.</td></tr>
+</tbody></table></div>
+
+<h2 id="insert">INSERT: agregar filas</h2>
+<p>Se indican las columnas y después los valores, en el mismo orden. Puedes insertar varias filas de una vez. Las columnas que no nombras toman su valor por defecto.</p>
+<pre><code class="language-sql" data-ejecutar>INSERT INTO practica.socios (nombre, correo, fecha_alta) VALUES
+    ('Ana Torres',    'ana@example.com',   '2026-03-01'),
+    ('Benjamín Soto', 'benja@example.com', '2026-03-15'),
+    ('Carla Muñoz',   'carla@example.com', '2026-04-02');
+
+INSERT INTO practica.libros (titulo, autor, anio, copias) VALUES
+    ('Cien años de soledad',     'Gabriel García Márquez', 1967, 2),
+    ('La casa de los espíritus', 'Isabel Allende',         1982, 1),
+    ('Hijo de ladrón',           'Manuel Rojas',           1951, 1),
+    ('Desolación',               'Gabriela Mistral',       1922, 3);</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Lo que responde PostgreSQL</p><pre class="salida"><code class="nohighlight">INSERT 0 4</code></pre></div><!--/resultado-->
+<p><code>RETURNING</code> devuelve las filas recién creadas, con los números que les puso la base. Es muy útil desde una aplicación, que necesita saber el id que se generó.</p>
+<pre><code class="language-sql" data-ejecutar>INSERT INTO practica.prestamos (libro_id, socio_id, fecha_prestamo) VALUES
+    (1, 1, '2026-05-02'),
+    (3, 2, '2026-05-10'),
+    (1, 3, '2026-05-11')
+RETURNING prestamo_id, libro_id, socio_id, fecha_prestamo;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>prestamo_id</th><th class=num>libro_id</th><th class=num>socio_id</th><th>fecha_prestamo</th></tr></thead><tbody><tr><td class=num>1</td><td class=num>1</td><td class=num>1</td><td>2026-05-02</td></tr><tr><td class=num>2</td><td class=num>3</td><td class=num>2</td><td>2026-05-10</td></tr><tr><td class=num>3</td><td class=num>1</td><td class=num>3</td><td>2026-05-11</td></tr></tbody></table></div><p class="pie-resultado">3 filas.</p></div><!--/resultado-->
+
+<h2 id="restricciones">Cuando una regla se rompe</h2>
+<p>Leer los errores de PostgreSQL es parte del trabajo. Estos son los tres que más vas a ver. Fíjate en que el mensaje dice exactamente qué regla falló y con qué valor.</p>
+<pre><code class="language-sql" data-ejecutar="error">INSERT INTO practica.socios (nombre, correo)
+VALUES ('Ana Torres Rojas', 'ana@example.com');</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Lo que responde PostgreSQL</p><pre class="salida"><code class="nohighlight">ERROR:  duplicate key value violates unique constraint &quot;socios_correo_key&quot;
+DETAIL:  Key (correo)=(ana@example.com) already exists.</code></pre></div><!--/resultado-->
+<pre><code class="language-sql" data-ejecutar="error">INSERT INTO practica.prestamos (libro_id, socio_id)
+VALUES (99, 1);</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Lo que responde PostgreSQL</p><pre class="salida"><code class="nohighlight">ERROR:  insert or update on table &quot;prestamos&quot; violates foreign key constraint &quot;prestamos_libro_id_fkey&quot;
+DETAIL:  Key (libro_id)=(99) is not present in table &quot;libros&quot;.</code></pre></div><!--/resultado-->
+<pre><code class="language-sql" data-ejecutar="error">INSERT INTO practica.libros (titulo, autor, anio)
+VALUES ('Libro del futuro', 'Nadie', 3000);</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Lo que responde PostgreSQL</p><pre class="salida"><code class="nohighlight">ERROR:  new row for relation &quot;libros&quot; violates check constraint &quot;libros_anio_check&quot;
+DETAIL:  Failing row contains (5, Libro del futuro, Nadie, 3000, 1).</code></pre></div><!--/resultado-->
+<p>Que la base rechace datos malos es bueno: es mucho más barato un error al guardar que un informe equivocado meses después.</p>
+
+<h2 id="update-delete">UPDATE y DELETE: cambiar y borrar</h2>
+<pre><code class="language-sql" data-ejecutar>UPDATE practica.prestamos
+SET fecha_devolucion = '2026-05-20'
+WHERE prestamo_id = 1
+RETURNING prestamo_id, fecha_prestamo, fecha_devolucion;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>prestamo_id</th><th>fecha_prestamo</th><th>fecha_devolucion</th></tr></thead><tbody><tr><td class=num>1</td><td>2026-05-02</td><td>2026-05-20</td></tr></tbody></table></div><p class="pie-resultado">1 fila.</p></div><!--/resultado-->
+<aside class="mal"><strong>El error que todos cometen una vez</strong>Un <code>UPDATE</code> o <code>DELETE</code> sin <code>WHERE</code> afecta <em>todas</em> las filas de la tabla. Antes de modificar, escribe un <code>SELECT</code> con el mismo <code>WHERE</code> y revisa qué filas van a cambiar. En una base real, hazlo dentro de una transacción (más abajo) para poder deshacerlo.</aside>
+<p>Las claves foráneas también protegen al borrar. Carla tiene un préstamo, así que no se puede borrar sin decidir qué pasa con él:</p>
+<pre><code class="language-sql" data-ejecutar="error">DELETE FROM practica.socios
+WHERE socio_id = 3;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Lo que responde PostgreSQL</p><pre class="salida"><code class="nohighlight">ERROR:  update or delete on table &quot;socios&quot; violates foreign key constraint &quot;prestamos_socio_id_fkey&quot; on table &quot;prestamos&quot;
+DETAIL:  Key (socio_id)=(3) is still referenced from table &quot;prestamos&quot;.</code></pre></div><!--/resultado-->
+<p>Hay tres salidas: borrar primero sus préstamos, definir la clave foránea con <code>ON DELETE CASCADE</code> (borrar el socio borra sus préstamos, peligroso) u <code>ON DELETE SET NULL</code>, o no borrar nunca y marcar al socio como inactivo con una columna <code>activo boolean</code>. En empresas casi siempre se usa la última: se llama borrado lógico y conserva la historia.</p>
+
+<h2 id="transacciones">Transacciones: todo o nada</h2>
+<p>Prestar un libro son dos cambios: descontar una copia y registrar el préstamo. Si el segundo falla, el primero no debe quedar hecho. Se agrupan entre <code>BEGIN</code> y <code>COMMIT</code>:</p>
+<pre><code class="language-sql" data-ejecutar>BEGIN;
+UPDATE practica.libros SET copias = copias - 1 WHERE libro_id = 2;
+INSERT INTO practica.prestamos (libro_id, socio_id, fecha_prestamo) VALUES (2, 1, '2026-06-01');
+COMMIT;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Lo que responde PostgreSQL</p><pre class="salida"><code class="nohighlight">COMMIT</code></pre></div><!--/resultado-->
+<p><code>ROLLBACK</code> deshace todo lo hecho desde el <code>BEGIN</code>. Mira: dentro de la transacción se borran todos los préstamos...</p>
+<pre><code class="language-sql" data-ejecutar>BEGIN;
+DELETE FROM practica.prestamos;
+SELECT count(*) AS prestamos_dentro_de_la_transaccion FROM practica.prestamos;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>prestamos_dentro_de_la_transaccion</th></tr></thead><tbody><tr><td class=num>0</td></tr></tbody></table></div><p class="pie-resultado">1 fila.</p></div><!--/resultado-->
+<p>...y después del <code>ROLLBACK</code> vuelven a estar todos, como si nada hubiera pasado:</p>
+<pre><code class="language-sql" data-ejecutar>ROLLBACK;
+SELECT count(*) AS prestamos_despues_del_rollback FROM practica.prestamos;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>prestamos_despues_del_rollback</th></tr></thead><tbody><tr><td class=num>4</td></tr></tbody></table></div><p class="pie-resultado">1 fila.</p></div><!--/resultado-->
+<aside class="nota"><strong>En DBeaver</strong>Por defecto cada consulta se confirma sola (autocommit). Para trabajar con cuidado en una base real, cambia a modo manual con el botón de transacciones de la barra: así nada queda guardado hasta que confirmas.</aside>
+
+<h2 id="upsert">Insertar o actualizar: ON CONFLICT</h2>
+<p>Al cargar datos que pueden venir repetidos, a veces quieres "si no existe, insértalo; si ya existe, actualízalo". A eso se le llama <em>upsert</em>:</p>
+<pre><code class="language-sql" data-ejecutar>INSERT INTO practica.socios (nombre, correo, fecha_alta)
+VALUES ('Ana Torres Rojas', 'ana@example.com', '2026-03-01')
+ON CONFLICT (correo) DO UPDATE SET nombre = EXCLUDED.nombre
+RETURNING socio_id, nombre, correo;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>socio_id</th><th>nombre</th><th>correo</th></tr></thead><tbody><tr><td class=num>1</td><td>Ana Torres Rojas</td><td>ana@example.com</td></tr></tbody></table></div><p class="pie-resultado">1 fila.</p></div><!--/resultado-->
+<p><code>EXCLUDED</code> es la fila que intentaste insertar. También existe <code>ON CONFLICT DO NOTHING</code>, que simplemente ignora las filas repetidas.</p>
+
+<h2 id="alter">Cambiar una tabla que ya existe</h2>
+<pre><code class="language-sql" data-ejecutar>ALTER TABLE practica.socios ADD COLUMN activo boolean NOT NULL DEFAULT true;
+SELECT socio_id, nombre, activo FROM practica.socios ORDER BY socio_id;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>socio_id</th><th>nombre</th><th>activo</th></tr></thead><tbody><tr><td class=num>1</td><td>Ana Torres Rojas</td><td>true</td></tr><tr><td class=num>2</td><td>Benjamín Soto</td><td>true</td></tr><tr><td class=num>3</td><td>Carla Muñoz</td><td>true</td></tr></tbody></table></div><p class="pie-resultado">3 filas.</p></div><!--/resultado-->
+<p>Otros cambios comunes: <code>ALTER TABLE t RENAME COLUMN a TO b</code>, <code>ALTER TABLE t DROP COLUMN c</code>, <code>ALTER TABLE t ALTER COLUMN c TYPE numeric(10,2)</code>. En una base con datos reales, cada cambio de estructura se prueba antes en una copia.</p>
+
+<h2 id="vistas">Vistas para que otros consulten fácil</h2>
+<p>Una tarea típica de práctica es dejarle al equipo de BI una vista lista para conectar a Power BI, para que nadie tenga que escribir los JOIN. Aquí, la venta mensual por sucursal:</p>
+<pre><code class="language-sql" data-ejecutar>CREATE VIEW practica.venta_mensual AS
+SELECT date_trunc('month', fecha)::date AS mes,
+       sucursal,
+       region,
+       count(DISTINCT pedido_id)          AS pedidos,
+       round(sum(monto))                  AS venta
+FROM ventas_detalle
+WHERE estado = 'Entregado'
+GROUP BY mes, sucursal, region;
+
+SELECT * FROM practica.venta_mensual
+WHERE mes = '2026-11-01'
+ORDER BY venta DESC
+LIMIT 3;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>mes</th><th>sucursal</th><th>region</th><th class=num>pedidos</th><th class=num>venta</th></tr></thead><tbody><tr><td>2026-11-01</td><td>Copihue Online</td><td>Metropolitana</td><td class=num>307</td><td class=num>21271391</td></tr><tr><td>2026-11-01</td><td>Copihue Santiago Centro</td><td>Metropolitana</td><td class=num>143</td><td class=num>9007969</td></tr><tr><td>2026-11-01</td><td>Copihue Maipú</td><td>Metropolitana</td><td class=num>118</td><td class=num>7972215</td></tr></tbody></table></div><p class="pie-resultado">3 filas.</p></div><!--/resultado-->
+<p>La vista se recalcula cada vez que la consultas. Si es muy lenta, existe <code>CREATE MATERIALIZED VIEW</code>, que guarda el resultado y se actualiza con <code>REFRESH MATERIALIZED VIEW</code> cuando tú decides.</p>
+
+<h2 id="indices">Índices y EXPLAIN</h2>
+<p><code>EXPLAIN</code> muestra el plan: cómo piensa el motor resolver tu consulta. Sin índice en la fecha, para encontrar los pedidos de un día recorre la tabla completa (<em>Seq Scan</em>):</p>
+<pre><code class="language-sql" data-ejecutar>EXPLAIN
+SELECT * FROM pedidos WHERE fecha = '2026-06-02';</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>QUERY PLAN</th></tr></thead><tbody><tr><td>Seq Scan on pedidos  (cost=0.00..482.60 rows=46 width=44)</td></tr><tr><td>  Filter: (fecha = &#x27;2026-06-02&#x27;::date)</td></tr></tbody></table></div><p class="pie-resultado">2 filas.</p></div><!--/resultado-->
+<p>Con un índice en <code>fecha</code>, va directo a las filas de ese día:</p>
+<pre><code class="language-sql" data-ejecutar>CREATE INDEX idx_pedidos_fecha ON pedidos (fecha);
+EXPLAIN
+SELECT * FROM pedidos WHERE fecha = '2026-06-02';</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>QUERY PLAN</th></tr></thead><tbody><tr><td>Index Scan using idx_pedidos_fecha on pedidos  (cost=0.29..9.09 rows=46 width=44)</td></tr><tr><td>  Index Cond: (fecha = &#x27;2026-06-02&#x27;::date)</td></tr></tbody></table></div><p class="pie-resultado">2 filas.</p></div><!--/resultado-->
+<p>El número <code>cost</code> es una estimación del trabajo, no segundos: compáralo entre planes. Tus números pueden ser algo distintos a estos. Con 22 mil filas la diferencia no se nota, pero con 50 millones es la diferencia entre un segundo y varios minutos. <code>EXPLAIN ANALYZE</code> además ejecuta la consulta y muestra tiempos reales.</p>
+<p>Cuándo crear un índice: en columnas por las que filtras o unes seguido (fechas, claves foráneas) y que tienen muchos valores distintos. Cuándo no: en tablas pequeñas o en columnas con dos o tres valores, como <code>estado</code>.</p>
+
+<h2 id="permisos">Usuarios y permisos</h2>
+<p>Nunca se conecta un informe con el usuario administrador. Se crea un usuario que solo puede leer. Es el principio de mínimo privilegio, y te lo pueden preguntar en prácticas de datos y de ciberseguridad.</p>
+<pre><code class="language-sql" data-ejecutar>CREATE ROLE lector_bi LOGIN PASSWORD 'cambia-esta-clave';
+GRANT CONNECT ON DATABASE tienda TO lector_bi;
+GRANT USAGE ON SCHEMA public TO lector_bi;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO lector_bi;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Lo que responde PostgreSQL</p><pre class="salida"><code class="nohighlight">GRANT</code></pre></div><!--/resultado-->
+<p>Con ese usuario se puede consultar, pero cualquier <code>INSERT</code>, <code>UPDATE</code> o <code>DELETE</code> da <code>permission denied</code>. Ojo: <code>ALL TABLES</code> se aplica a las tablas que existen hoy; para las futuras se usa <code>ALTER DEFAULT PRIVILEGES</code>.</p>
+
+<h2 id="respaldo">Respaldar, exportar e importar</h2>
+<p>Estos comandos se escriben en la terminal, no en SQL, desde la carpeta de la guía.</p>
+<pre><code class="language-bash"># Respaldo completo de la base en un archivo
+docker compose exec -T db pg_dump -U postgres -d tienda &gt; respaldo_tienda.sql
+
+# Restaurar ese respaldo (en una base vacía)
+docker compose exec -T db psql -U postgres -d tienda &lt; respaldo_tienda.sql
+
+# Exportar el resultado de una consulta a CSV, por ejemplo para pasarlo a Excel
+docker compose exec -T db psql -U postgres -d tienda \
+  -c "\copy (SELECT * FROM ventas_detalle WHERE fecha &gt;= '2026-11-01') TO STDOUT WITH CSV HEADER" &gt; noviembre.csv</code></pre>
+<p>Para importar un CSV a una tabla existente se usa <code>\copy tabla FROM 'archivo.csv' WITH (FORMAT csv, HEADER true)</code>. Es justo lo que hace <code>datos/cargar_tienda.sql</code>: ábrelo y léelo, ahora deberías entender cada línea. En DBeaver también puedes exportar cualquier resultado: clic derecho sobre la grilla, <strong>Exportar datos</strong>.</p>
+
+<h2 id="ejercicios">Ejercicios</h2>
+
+<div class="ejercicio">
+<p><span class="num-ej">1.</span> En el repaso normalizaste una planilla de tickets de soporte. Créala de verdad en el esquema <code>practica</code>: tablas de usuarios, técnicos y tickets, con claves, <code>NOT NULL</code> y un <code>CHECK</code> para que la prioridad sea Alta, Media o Baja. Inserta dos técnicos, dos usuarios y tres tickets, y muestra cada ticket con el nombre del usuario y del técnico.</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>CREATE TABLE practica.usuarios (
+    usuario_id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    nombre     text NOT NULL,
+    area       text NOT NULL
+);
+CREATE TABLE practica.tecnicos (
+    tecnico_id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    nombre     text NOT NULL
+);
+CREATE TABLE practica.tickets (
+    ticket_id  integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    fecha      date    NOT NULL,
+    usuario_id integer NOT NULL REFERENCES practica.usuarios (usuario_id),
+    tecnico_id integer REFERENCES practica.tecnicos (tecnico_id),
+    prioridad  text    NOT NULL CHECK (prioridad IN ('Alta', 'Media', 'Baja')),
+    detalle    text    NOT NULL
+);
+
+INSERT INTO practica.tecnicos (nombre) VALUES ('Diego Rojas'), ('Paula Díaz');
+INSERT INTO practica.usuarios (nombre, area) VALUES ('Jorge Silva', 'Finanzas'), ('Marta Vera', 'Ventas');
+INSERT INTO practica.tickets (fecha, usuario_id, tecnico_id, prioridad, detalle) VALUES
+    ('2026-07-01', 1, 1, 'Alta',  'No imprime la factura'),
+    ('2026-07-01', 2, NULL, 'Media', 'Pide acceso a carpeta compartida'),
+    ('2026-07-02', 1, 2, 'Baja',  'Cambiar fondo de pantalla');
+
+SELECT t.ticket_id, t.fecha, t.prioridad, u.nombre AS usuario,
+       coalesce(te.nombre, 'Sin asignar') AS tecnico
+FROM practica.tickets t
+JOIN practica.usuarios u ON u.usuario_id = t.usuario_id
+LEFT JOIN practica.tecnicos te ON te.tecnico_id = t.tecnico_id
+ORDER BY t.ticket_id;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>ticket_id</th><th>fecha</th><th>prioridad</th><th>usuario</th><th>tecnico</th></tr></thead><tbody><tr><td class=num>1</td><td>2026-07-01</td><td>Alta</td><td>Jorge Silva</td><td>Diego Rojas</td></tr><tr><td class=num>2</td><td>2026-07-01</td><td>Media</td><td>Marta Vera</td><td>Sin asignar</td></tr><tr><td class=num>3</td><td>2026-07-02</td><td>Baja</td><td>Jorge Silva</td><td>Paula Díaz</td></tr></tbody></table></div><p class="pie-resultado">3 filas.</p></div><!--/resultado-->
+<p>El técnico puede quedar vacío (ticket recién creado), por eso esa clave foránea no es <code>NOT NULL</code> y la consulta usa <code>LEFT JOIN</code>.</p>
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">2.</span> Haz una copia de la tabla de productos en el esquema <code>practica</code> y sube 10% el precio de todos los productos de Jardín. Muestra cómo quedaron los 3 más caros de esa categoría.</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>CREATE TABLE practica.productos AS
+SELECT * FROM productos;
+
+UPDATE practica.productos
+SET precio_lista = round(precio_lista * 1.10)
+WHERE categoria = 'Jardín';
+
+SELECT nombre, precio_lista
+FROM practica.productos
+WHERE categoria = 'Jardín'
+ORDER BY precio_lista DESC
+LIMIT 3;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>nombre</th><th class=num>precio_lista</th></tr></thead><tbody><tr><td>Cortacésped eléctrico 1600W</td><td class=num>131989</td></tr><tr><td>Desmalezadora eléctrica 500W</td><td class=num>54989</td></tr><tr><td>Programador de riego</td><td class=num>32989</td></tr></tbody></table></div><p class="pie-resultado">3 filas.</p></div><!--/resultado-->
+<p><code>CREATE TABLE ... AS SELECT</code> copia los datos, pero no las claves ni las restricciones. Sirve para respaldos rápidos antes de un cambio grande.</p>
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">3.</span> Crea una vista <code>practica.cumplimiento_metas</code> con la meta, la venta y el porcentaje de cumplimiento de cada sucursal y mes de 2026 (usa la consulta de la página anterior), y consulta los 3 peores resultados de octubre.</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>CREATE VIEW practica.cumplimiento_metas AS
+WITH venta_mes AS (
+    SELECT sucursal_id, date_trunc('month', fecha)::date AS mes, sum(monto) AS venta
+    FROM ventas_detalle
+    WHERE estado = 'Entregado'
+    GROUP BY sucursal_id, mes
+)
+SELECT s.nombre AS sucursal,
+       m.mes,
+       m.meta_venta,
+       round(coalesce(vm.venta, 0)) AS venta,
+       round(100 * coalesce(vm.venta, 0) / m.meta_venta, 1) AS cumplimiento_pct
+FROM metas m
+JOIN sucursales s ON s.sucursal_id = m.sucursal_id
+LEFT JOIN venta_mes vm ON vm.sucursal_id = m.sucursal_id AND vm.mes = m.mes;
+
+SELECT sucursal, meta_venta, venta, cumplimiento_pct
+FROM practica.cumplimiento_metas
+WHERE mes = '2026-10-01'
+ORDER BY cumplimiento_pct
+LIMIT 3;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>sucursal</th><th class=num>meta_venta</th><th class=num>venta</th><th class=num>cumplimiento_pct</th></tr></thead><tbody><tr><td>Copihue Puerto Montt</td><td class=num>11000000</td><td class=num>3748694</td><td class=num>34.1</td></tr><tr><td>Copihue Puente Alto</td><td class=num>7900000</td><td class=num>6290751</td><td class=num>79.6</td></tr><tr><td>Copihue Antofagasta</td><td class=num>4700000</td><td class=num>3876710</td><td class=num>82.5</td></tr></tbody></table></div><p class="pie-resultado">3 filas.</p></div><!--/resultado-->
+<p>Con <code>LEFT JOIN</code> y <code>coalesce</code>, los meses sin venta (diciembre) aparecen con cero en vez de desaparecer.</p>
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">4.</span> Crea un índice que ayude a las consultas que filtran <code>detalle_pedido</code> por producto, y compruébalo con <code>EXPLAIN</code>.</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>CREATE INDEX idx_detalle_producto ON detalle_pedido (producto_id);
+EXPLAIN
+SELECT sum(cantidad) FROM detalle_pedido WHERE producto_id = 25;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>QUERY PLAN</th></tr></thead><tbody><tr><td>Aggregate  (cost=397.78..397.79 rows=1 width=8)</td></tr><tr><td>  -&gt;  Bitmap Heap Scan on detalle_pedido  (cost=7.40..396.78 rows=401 width=4)</td></tr><tr><td>        Recheck Cond: (producto_id = 25)</td></tr><tr><td>        -&gt;  Bitmap Index Scan on idx_detalle_producto  (cost=0.00..7.30 rows=401 width=0)</td></tr><tr><td>              Index Cond: (producto_id = 25)</td></tr></tbody></table></div><p class="pie-resultado">5 filas.</p></div><!--/resultado-->
+<p>Las claves foráneas no tienen índice automático en PostgreSQL (las primarias sí). Por eso es común crearles uno a mano.</p>
+</details></div>
+
+<h2 id="documentacion">Para profundizar</h2>
+<ul>
+<li><a href="https://www.postgresql.org/docs/current/ddl-constraints.html">Restricciones</a> y <a href="https://www.postgresql.org/docs/current/dml.html">modificar datos</a>, de la documentación oficial.</li>
+<li><a href="https://www.postgresql.org/docs/current/tutorial-transactions.html">Transacciones</a>.</li>
+<li><a href="https://www.postgresql.org/docs/current/using-explain.html">Cómo leer EXPLAIN</a>.</li>
+<li><a href="https://www.postgresql.org/docs/current/ddl-priv.html">Privilegios</a> y <a href="https://www.postgresql.org/docs/current/backup-dump.html">respaldos con pg_dump</a>.</li>
+</ul>
+
+<div class="fin-pagina"><button class="marcar" type="button">Marcar como terminada</button></div>
+<nav class="anterior-siguiente" aria-label="Páginas anterior y siguiente"></nav>
+</main>
+<footer class="pie">Guía de estudio para prácticas de informática · Los datos de práctica son ficticios.</footer>
+</body>
+</html>

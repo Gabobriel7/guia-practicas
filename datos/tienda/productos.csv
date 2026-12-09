@@ -1,0 +1,112 @@
+producto_id,sku,nombre,categoria,subcategoria,marca,costo_unitario,precio_lista,activo
+1,HER-ELE-001,Taladro percutor 650W,Herramientas,Eléctricas,Kaltor,23280,39990,true
+2,HER-ELE-002,Taladro inalámbrico 18V,Herramientas,Eléctricas,Kaltor,52450,79990,true
+3,HER-ELE-003,Esmeril angular 115 mm 850W,Herramientas,Eléctricas,Kaltor,22040,34990,true
+4,HER-ELE-004,Sierra circular 1400W,Herramientas,Eléctricas,Kaltor,43730,69990,true
+5,HER-ELE-005,Lijadora orbital 200W,Herramientas,Eléctricas,Kaltor,19340,29990,true
+6,HER-ELE-006,Atornillador inalámbrico 12V,Herramientas,Eléctricas,Kaltor,28400,44990,true
+7,HER-ELE-007,Rotomartillo SDS 800W,Herramientas,Eléctricas,Kaltor,63830,99990,true
+8,HER-ELE-008,Caladora 500W,Herramientas,Eléctricas,Kaltor,22020,36990,true
+9,HER-MAN-001,Set destornilladores 6 piezas,Herramientas,Manuales,Raulí,4220,6990,true
+10,HER-MAN-002,Martillo carpintero 16 oz,Herramientas,Manuales,Raulí,5540,8990,true
+11,HER-MAN-003,Alicate universal 200 mm,Herramientas,Manuales,Raulí,4700,7490,true
+12,HER-MAN-004,Llave ajustable 250 mm,Herramientas,Manuales,Raulí,6090,9990,true
+13,HER-MAN-005,Huincha de medir 5 m,Herramientas,Manuales,Raulí,2900,4990,true
+14,HER-MAN-006,Nivel de aluminio 60 cm,Herramientas,Manuales,Raulí,5350,8490,true
+15,HER-MAN-007,Serrucho 50 cm,Herramientas,Manuales,Raulí,6550,10990,true
+16,HER-MAN-008,Juego llaves combinadas 12 piezas,Herramientas,Manuales,Raulí,15440,24990,true
+17,HER-ACC-001,Set brocas metal 13 piezas,Herramientas,Accesorios,Copihue,5920,9990,true
+18,HER-ACC-002,Disco de corte metal 115 mm,Herramientas,Accesorios,Copihue,800,1290,true
+19,HER-ACC-003,Caja de herramientas 48 cm,Herramientas,Accesorios,Copihue,10530,15990,true
+20,HER-ACC-004,Guantes de trabajo,Herramientas,Accesorios,Copihue,1840,2990,true
+21,HER-ACC-005,Lentes de seguridad,Herramientas,Accesorios,Copihue,1590,2490,true
+22,PIN-INT-001,Pintura látex blanco 1 gal,Pinturas,Interior,Pewen,8700,14990,true
+23,PIN-INT-002,Pintura látex color 1 gal,Pinturas,Interior,Pewen,9750,16990,true
+24,PIN-INT-003,Esmalte al agua satinado 1 gal,Pinturas,Interior,Pewen,12340,22990,true
+25,PIN-INT-004,Pintura látex blanco 4 gal,Pinturas,Interior,Pewen,28800,49990,true
+26,PIN-INT-005,Pintura cielo antihongos 1 gal,Pinturas,Interior,Pewen,11760,18990,true
+27,PIN-EXT-001,Pintura fachada 1 gal,Pinturas,Exterior,Ulmo,12780,21990,true
+28,PIN-EXT-002,Esmalte sintético 1/4 gal,Pinturas,Exterior,Ulmo,5490,8990,true
+29,PIN-EXT-003,Barniz marino 1/4 gal,Pinturas,Exterior,Ulmo,7480,12990,true
+30,PIN-EXT-004,Impermeabilizante techos 1 gal,Pinturas,Exterior,Ulmo,13480,24990,true
+31,PIN-ACC-001,Rodillo antigota 23 cm,Pinturas,Accesorios de pintura,Copihue,3250,5990,true
+32,PIN-ACC-002,Set brochas 3 piezas,Pinturas,Accesorios de pintura,Copihue,2580,4490,true
+33,PIN-ACC-003,Cinta de enmascarar 48 mm,Pinturas,Accesorios de pintura,Copihue,1240,2290,true
+34,PIN-ACC-004,Bandeja para pintura,Pinturas,Accesorios de pintura,Copihue,1770,2990,true
+35,PIN-ACC-005,Diluyente 1 L,Pinturas,Accesorios de pintura,Copihue,2730,4990,true
+36,GAS-GRI-001,Monomando cocina,Gasfitería,Grifería,Lenga,22940,39990,true
+37,GAS-GRI-002,Monomando lavamanos,Gasfitería,Grifería,Lenga,17080,29990,true
+38,GAS-GRI-003,Llave de paso 1/2 pulgada,Gasfitería,Grifería,Lenga,3340,5990,true
+39,GAS-GRI-004,Ducha teléfono,Gasfitería,Grifería,Lenga,7340,12990,true
+40,GAS-GRI-005,Set de ducha con barra,Gasfitería,Grifería,Lenga,18970,34990,true
+41,GAS-CAN-001,Tubo PVC sanitario 110 mm 3 m,Gasfitería,Cañerías,Lenga,5230,9990,true
+42,GAS-CAN-002,Tubo de cobre 1/2 pulgada 3 m,Gasfitería,Cañerías,Lenga,11470,19990,true
+43,GAS-CAN-003,Tubo PPR 20 mm 4 m,Gasfitería,Cañerías,Lenga,3740,6990,true
+44,GAS-CAN-004,Codo PVC 110 mm,Gasfitería,Cañerías,Lenga,770,1490,true
+45,GAS-ACC-001,Teflón 12 mm,Gasfitería,Accesorios de baño y cocina,Copihue,340,590,true
+46,GAS-ACC-002,Sifón lavaplatos,Gasfitería,Accesorios de baño y cocina,Copihue,2720,4990,true
+47,GAS-ACC-003,Flexible de agua 40 cm,Gasfitería,Accesorios de baño y cocina,Copihue,1690,2990,true
+48,GAS-ACC-004,Silicona baño transparente,Gasfitería,Accesorios de baño y cocina,Copihue,2090,3990,true
+49,GAS-ACC-005,Desatascador,Gasfitería,Accesorios de baño y cocina,Copihue,1900,3490,true
+50,ELE-CAB-001,"Cable eléctrico 2,5 mm rollo 100 m",Electricidad,Cables,Trapial,29560,54990,true
+51,ELE-CAB-002,"Cable eléctrico 1,5 mm rollo 100 m",Electricidad,Cables,Trapial,19290,36990,true
+52,ELE-CAB-003,Extensión eléctrica 10 m,Electricidad,Cables,Trapial,4620,8990,true
+53,ELE-CAB-004,Alargador 5 enchufes,Electricidad,Cables,Trapial,5030,9990,true
+54,ELE-ENC-001,Enchufe doble,Electricidad,Enchufes y protecciones,Trapial,1290,2490,true
+55,ELE-ENC-002,Interruptor simple,Electricidad,Enchufes y protecciones,Trapial,1030,1990,true
+56,ELE-ENC-003,Enchufe con USB,Electricidad,Enchufes y protecciones,Trapial,4390,8990,true
+57,ELE-ENC-004,Automático 16A,Electricidad,Enchufes y protecciones,Trapial,3820,6990,true
+58,ELE-ENC-005,Diferencial 25A,Electricidad,Enchufes y protecciones,Trapial,13940,24990,true
+59,ELE-ILU-001,Ampolleta LED 9W,Electricidad,Iluminación,Copihue,760,1490,true
+60,ELE-ILU-002,Ampolleta LED 12W pack 3,Electricidad,Iluminación,Copihue,2620,4990,true
+61,ELE-ILU-003,Panel LED 60x60,Electricidad,Iluminación,Copihue,9750,19990,true
+62,ELE-ILU-004,Foco LED solar con sensor,Electricidad,Iluminación,Copihue,7880,14990,true
+63,ELE-ILU-005,Tira LED 5 m,Electricidad,Iluminación,Copihue,6500,12990,true
+64,ELE-ILU-006,Lámpara de escritorio LED,Electricidad,Iluminación,Copihue,8500,16990,true
+65,JAR-RIE-001,Manguera 15 m,Jardín,Riego,Nalca,7080,11990,true
+66,JAR-RIE-002,Manguera 25 m,Jardín,Riego,Nalca,10270,17990,true
+67,JAR-RIE-003,Pistola de riego 7 funciones,Jardín,Riego,Nalca,3300,5990,true
+68,JAR-RIE-004,Aspersor oscilante,Jardín,Riego,Nalca,5300,9990,true
+69,JAR-RIE-005,Programador de riego,Jardín,Riego,Nalca,17850,29990,true
+70,JAR-HER-001,Pala punta huevo,Jardín,Herramientas de jardín,Coigüe,6930,12990,true
+71,JAR-HER-002,Rastrillo metálico,Jardín,Herramientas de jardín,Coigüe,5480,8990,true
+72,JAR-HER-003,Tijera de podar,Jardín,Herramientas de jardín,Coigüe,5790,9990,true
+73,JAR-HER-004,Cortacésped eléctrico 1600W,Jardín,Herramientas de jardín,Coigüe,73040,119990,true
+74,JAR-HER-005,Desmalezadora eléctrica 500W,Jardín,Herramientas de jardín,Coigüe,28320,49990,true
+75,JAR-PLA-001,Maceta plástica 30 cm,Jardín,Plantas y macetas,Nalca,2930,4990,true
+76,JAR-PLA-002,Tierra de hoja 50 L,Jardín,Plantas y macetas,Nalca,4270,6990,true
+77,JAR-PLA-003,Fertilizante universal 1 kg,Jardín,Plantas y macetas,Nalca,3380,5990,true
+78,JAR-PLA-004,Semillas de césped 1 kg,Jardín,Plantas y macetas,Nalca,5340,8990,true
+79,HOG-ORG-001,Caja organizadora 40 L,Hogar,Organización,Quillay,4540,8990,true
+80,HOG-ORG-002,Repisa flotante 60 cm,Hogar,Organización,Quillay,6620,12990,true
+81,HOG-ORG-003,Zapatera 4 niveles,Hogar,Organización,Quillay,10240,19990,true
+82,HOG-ORG-004,Perchero de pie,Hogar,Organización,Quillay,11970,24990,true
+83,HOG-DEC-001,Cortina blackout 140x220,Hogar,Decoración,Quillay,9400,19990,true
+84,HOG-DEC-002,Espejo de pared 50x70,Hogar,Decoración,Quillay,16040,29990,true
+85,HOG-DEC-003,Alfombra 120x170,Hogar,Decoración,Quillay,16810,34990,true
+86,HOG-DEC-004,Cojín decorativo,Hogar,Decoración,Quillay,3360,6990,true
+87,HOG-BAN-001,Cortina de baño,Hogar,Baño,Copihue,4030,7990,true
+88,HOG-BAN-002,Set accesorios de baño 4 piezas,Hogar,Baño,Copihue,7650,14990,true
+89,HOG-BAN-003,Botiquín con espejo,Hogar,Baño,Copihue,15370,29990,true
+90,HOG-BAN-004,Alfombra de baño,Hogar,Baño,Copihue,3080,5990,true
+91,ELE-COC-001,"Hervidor eléctrico 1,7 L",Electrohogar,Cocina,Maqui,11940,14990,true
+92,ELE-COC-002,Microondas 20 L,Electrohogar,Cocina,Maqui,54520,69990,true
+93,ELE-COC-003,Freidora de aire 4 L,Electrohogar,Cocina,Maqui,43390,59990,true
+94,ELE-COC-004,Licuadora 600W,Electrohogar,Cocina,Maqui,22100,29990,true
+95,ELE-COC-005,Cafetera de goteo,Electrohogar,Cocina,Maqui,17570,24990,true
+96,ELE-COC-006,Sandwichera,Electrohogar,Cocina,Maqui,13360,16990,true
+97,ELE-CLI-001,Calefactor eléctrico 2000W,Electrohogar,Climatización,Huala,23240,29990,true
+98,ELE-CLI-002,Estufa a parafina,Electrohogar,Climatización,Huala,65240,89990,true
+99,ELE-CLI-003,Ventilador de pie 40 cm,Electrohogar,Climatización,Huala,19200,24990,true
+100,ELE-CLI-004,Ventilador de torre,Electrohogar,Climatización,Huala,39690,49990,true
+101,ELE-CLI-005,Termoventilador,Electrohogar,Climatización,Huala,13980,19990,true
+102,ELE-CLI-006,Panel calefactor,Electrohogar,Climatización,Huala,46040,59990,true
+103,ELE-ASE-001,Aspiradora 1200W,Electrohogar,Aseo,Maqui,54850,79990,true
+104,ELE-ASE-002,Aspiradora robot,Electrohogar,Aseo,Maqui,104990,149990,true
+105,ELE-ASE-003,Hidrolavadora 1400W,Electrohogar,Aseo,Maqui,65070,89990,true
+106,ELE-ASE-004,Plancha a vapor,Electrohogar,Aseo,Maqui,14610,19990,true
+107,HER-ELE-009,Taladro percutor 500W,Herramientas,Eléctricas,Kaltor,17640,29990,false
+108,ELE-CLI-007,Estufa a gas licuado,Electrohogar,Climatización,Huala,78580,99990,false
+109,ELE-CLI-008,Purificador de aire HEPA,Electrohogar,Climatización,Huala,68120,89990,true
+110,ELE-ILU-007,Ventilador de techo con luz LED,Electricidad,Iluminación,Copihue,35630,69990,true
+111,GAS-GRI-006,Termo eléctrico 80 L,Gasfitería,Grifería,Lenga,89540,159990,true

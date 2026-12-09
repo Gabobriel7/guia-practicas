@@ -1,0 +1,28 @@
+# PostgreSQL para practicar SQL con los datos de la guía.
+#
+# Encender (la primera vez descarga la imagen):   docker compose up -d
+# Cargar o recargar los datos de la tienda:        docker compose exec db psql -U postgres -d tienda -f /datos/cargar_tienda.sql
+# Abrir la consola de SQL:                         docker compose exec db psql -U postgres -d tienda
+# Apagar (los datos se conservan):                 docker compose stop
+# Borrar todo, incluidos los datos:                docker compose down -v
+#
+# Conexión desde DBeaver o VS Code: host localhost, puerto 5432, base tienda,
+# usuario postgres, clave practica. La clave sirve solo porque el puerto queda
+# abierto únicamente en tu computador (127.0.0.1); no la uses en nada real.
+services:
+  db:
+    image: postgres:18
+    container_name: practica-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: practica
+      POSTGRES_DB: tienda
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - datos-postgres:/var/lib/postgresql
+      - ./datos:/datos:ro
+    restart: unless-stopped
+
+volumes:
+  datos-postgres:

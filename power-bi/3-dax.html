@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="es" data-raiz="..">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DAX: las medidas que piden · Guía de prácticas</title>
+<meta name="description" content="DAX en Power BI: medidas y columnas calculadas, contexto de filtro, CALCULATE, DIVIDE, porcentaje del total, inteligencia de tiempo con el periodo comparable y variables, con valores esperados para comprobar.">
+<link rel="icon" href="../assets/icono.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/estilo.css">
+<script>try{var t=JSON.parse(localStorage.getItem("guia-practicas:tema"));if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<script src="../assets/paginas.js" defer></script>
+<script src="../assets/guia.js" defer></script>
+</head>
+<body>
+<a class="saltar" href="#contenido">Saltar al contenido</a>
+<header class="barra">
+<button class="boton-barra menu-boton" type="button" aria-controls="menu" aria-expanded="false">Menú</button>
+<a class="marca" href="../index.html">Guía de <span>prácticas</span></a>
+<button class="boton-barra tema-boton" type="button" aria-label="Cambiar entre tema claro y oscuro">Tema</button>
+</header>
+<nav id="menu" class="menu" aria-label="Contenido de la guía"></nav>
+<main id="contenido" class="pagina">
+<p class="migas">Power BI · 3 de 5</p>
+<h1>DAX: las medidas que piden</h1>
+<p class="bajada">DAX es el lenguaje de fórmulas de Power BI. Se parece a Excel, pero funciona distinto, y la diferencia tiene nombre: el contexto. Entender el contexto es lo que separa a quien copia fórmulas de quien sabe por qué dan lo que dan.</p>
+
+<div class="ficha">
+<div><strong>Tiempo</strong>6 horas</div>
+<div><strong>Necesitas</strong>El modelo con relaciones, calendario y la columna <code>monto</code></div>
+<div><strong>Al terminar sabrás</strong>Escribir las medidas de cualquier dashboard comercial</div>
+</div>
+<nav class="indice-pagina" aria-label="En esta página"></nav>
+
+<h2 id="medida-columna">Medida o columna calculada</h2>
+<div class="dos-columnas">
+<div class="ejercicio"><p><strong>Columna calculada</strong></p><p>Se calcula fila por fila al cargar los datos y se guarda en la tabla. Úsala para atributos de cada fila que quieras poner en un eje o en un filtro: <code>monto</code>, <code>costo</code>, un tramo de precio.</p></div>
+<div class="ejercicio"><p><strong>Medida</strong></p><p>Se calcula en el momento, según lo que el usuario está mirando. Úsala para cualquier número que se agregue: venta, ticket, margen, porcentajes, crecimientos. Casi todo lo que muestra un dashboard son medidas.</p></div>
+</div>
+<p>Una regla útil: si el resultado depende de qué filtró el usuario, es una medida. Las medidas se crean con <strong>Nueva medida</strong> (New measure). En DAX las funciones van en inglés y los argumentos se separan con coma, aunque Excel en español use punto y coma.</p>
+
+<h2 id="contexto">El contexto de filtro</h2>
+<p>Una medida no tiene un valor fijo. Imagina una matriz con los años en las filas y los canales en las columnas. La medida <code>[Venta]</code> se calcula una vez por celda, y en cada celda los filtros son distintos: "año 2026 y canal Web", "año 2025 y canal Tienda". Ese conjunto de filtros es el <strong>contexto de filtro</strong>. Viene de los ejes del gráfico, de las segmentaciones, de los filtros de la página y, como verás, de <code>CALCULATE</code>.</p>
+<p>Por eso la misma medida sirve para todos los gráficos: tú escribes <em>cómo</em> se calcula y el contexto decide <em>sobre qué filas</em>. Es la misma idea de un <code>GROUP BY</code>, que calcula la suma una vez por grupo.</p>
+<aside class="clave"><strong>Contexto de fila</strong>Hay otro contexto: el de fila. Existe en las columnas calculadas y en las funciones que recorren tablas (las que terminan en X, como <code>SUMX</code>), y significa "la fila actual". <code>Ventas[cantidad] * Ventas[precio_unitario]</code> funciona en una columna calculada porque hay una fila actual. En una medida, sin un recorrido, no sabría de qué fila hablas.</aside>
+
+<h2 id="basicas">Las medidas básicas</h2>
+<pre data-lenguaje="DAX"><code class="nohighlight">Venta = CALCULATE(SUM(Ventas[monto]), Ventas[estado] = "Entregado")
+
+Pedidos = CALCULATE(DISTINCTCOUNT(Ventas[pedido_id]), Ventas[estado] = "Entregado")
+
+Ticket promedio = DIVIDE([Venta], [Pedidos])
+
+Costo = CALCULATE(SUM(Ventas[costo]), Ventas[estado] = "Entregado")
+
+Margen = [Venta] - [Costo]
+
+Margen % = DIVIDE([Margen], [Venta])
+
+Clientes activos = CALCULATE(DISTINCTCOUNT(Ventas[cliente_id]), Ventas[estado] = "Entregado")</code></pre>
+<ul>
+<li>Las medidas se usan dentro de otras escribiendo su nombre entre corchetes: <code>[Venta]</code>. Así cada cálculo se define una sola vez.</li>
+<li><code>DIVIDE(a, b)</code> en vez de <code>a / b</code>: si <code>b</code> es cero o está vacío, devuelve vacío en vez de un error.</li>
+<li>Dale formato a cada medida en sus propiedades: moneda sin decimales para pesos y porcentaje con un decimal para tasas.</li>
+</ul>
+<p>La misma venta se puede escribir sin la columna <code>monto</code>, recorriendo la tabla con <code>SUMX</code>:</p>
+<pre data-lenguaje="DAX"><code class="nohighlight">Venta SUMX =
+SUMX(
+    FILTER(Ventas, Ventas[estado] = "Entregado"),
+    Ventas[cantidad] * Ventas[precio_unitario] * (1 - Ventas[descuento])
+)</code></pre>
+
+<h2 id="calculate">CALCULATE: cambiar el contexto</h2>
+<p><code>CALCULATE(expresión, filtro1, filtro2, ...)</code> calcula una expresión con los filtros que le agregas o reemplazas. Es la función más importante de DAX. Ya la usaste para dejar solo los pedidos entregados. Más ejemplos:</p>
+<pre data-lenguaje="DAX"><code class="nohighlight">Venta online = CALCULATE([Venta], Ventas[canal] &lt;&gt; "Tienda")
+
+% online = DIVIDE([Venta online], [Venta])</code></pre>
+<p>Si el usuario filtra por región, <code>[Venta online]</code> respeta esa región y además se queda solo con los canales distintos de Tienda: los filtros se suman.</p>
+<h3>Porcentaje del total</h3>
+<p>Para saber cuánto pesa cada categoría necesitas, en cada fila, la venta de la categoría dividida por la venta de <em>todas</em> las categorías. <code>REMOVEFILTERS</code> quita los filtros de una tabla dentro del <code>CALCULATE</code>:</p>
+<pre data-lenguaje="DAX"><code class="nohighlight">% del total = DIVIDE([Venta], CALCULATE([Venta], REMOVEFILTERS(Productos)))</code></pre>
+<p>El denominador ignora el filtro de categoría, pero respeta el resto: si filtras 2026, es el total de 2026. En código antiguo vas a ver <code>ALL(Productos)</code>, que en este uso hace lo mismo.</p>
+
+<h2 id="tiempo">Inteligencia de tiempo</h2>
+<p>Con la tabla calendario marcada como tabla de fechas, DAX trae funciones para comparar periodos:</p>
+<pre data-lenguaje="DAX"><code class="nohighlight">Venta año anterior = CALCULATE([Venta], SAMEPERIODLASTYEAR(Calendario[fecha]))
+
+Crecimiento % =
+VAR actual = [Venta]
+VAR anterior = [Venta año anterior]
+RETURN DIVIDE(actual - anterior, anterior)
+
+Venta acumulada año = TOTALYTD([Venta], Calendario[fecha])
+
+Venta mes anterior = CALCULATE([Venta], DATEADD(Calendario[fecha], -1, MONTH))</code></pre>
+<p><code>SAMEPERIODLASTYEAR</code> toma las fechas del contexto actual y las mueve un año atrás. <code>VAR</code> guarda un resultado con nombre para no calcularlo dos veces, y hace que la fórmula se lea como una explicación.</p>
+<h3 id="comparable">La trampa del periodo comparable</h3>
+<p>Pon <code>Calendario[anio]</code> en una tabla con <code>[Venta]</code>, <code>[Venta año anterior]</code> y <code>[Crecimiento %]</code>. Para 2026 vas a ver un crecimiento de <span data-valor="pbi_crec_enganoso">1,6%</span>. Es falso. 2026 tiene ventas solo hasta noviembre, pero el calendario tiene el año completo: <code>SAMEPERIODLASTYEAR</code> mueve todo 2026, de enero a diciembre, y compara contra 2025 <em>con</em> diciembre, que es el mejor mes del año.</p>
+<p>La solución es la columna <code>hasta_ultima_venta</code> que creaste en Calendario. Agrégala como <strong>filtro de todas las páginas</strong> del informe con valor Verdadero. Ahora 2026 va del 1 de enero al 30 de noviembre, el año anterior también, y el crecimiento correcto es <span data-valor="pbi_crec_comparable">14,4%</span>: <span data-valor="pbi_venta_2026">$714.973.608</span> contra <span data-valor="pbi_venta_aa_comparable">$625.078.512</span>.</p>
+<aside class="ojo"><strong>Esto pasa en empresas de verdad</strong>A mitad de año, cualquier comparación "año contra año" tiene este riesgo. Si en una práctica te piden un crecimiento, pregunta siempre "¿comparado contra qué periodo?". Detectar este error en un dashboard ajeno es de las cosas que hacen que un practicante se gane la confianza del equipo.</aside>
+
+<h2 id="metas">Venta contra meta</h2>
+<pre data-lenguaje="DAX"><code class="nohighlight">Meta = SUM(Metas[meta_venta])
+
+Cumplimiento = DIVIDE([Venta], [Meta])</code></pre>
+<p>Como Metas y Ventas comparten las dimensiones Sucursales y Calendario, puedes poner las dos medidas en la misma matriz por sucursal y mes, y cada una se filtra por su lado. Con el filtro <code>hasta_ultima_venta</code>, la meta de 2026 llega hasta noviembre: <span data-valor="pbi_meta_2026">$780.400.000</span>, y el cumplimiento es <span data-valor="pbi_cumpl_2026">91,6%</span>.</p>
+
+<h2 id="buenas-practicas">Buenas prácticas</h2>
+<ul>
+<li><strong>Medidas explícitas.</strong> No arrastres <code>monto</code> directo a un gráfico, aunque Power BI lo sume solo: crea una medida <code>[Venta]</code>. Así la regla de negocio (solo entregados) está en un lugar y todos los gráficos la cumplen.</li>
+<li><strong>Nombres claros</strong>, en español y sin abreviaturas raras: "Venta año anterior", no "VtaAA".</li>
+<li><strong>Medidas que usan medidas.</strong> Si mañana cambia la definición de venta, la corriges en un lugar.</li>
+<li><strong>Comprueba cada medida</strong> contra un número conocido: el mismo cálculo en SQL o en Excel. Para eso están los valores esperados de abajo.</li>
+</ul>
+
+<h2 id="ejercicios">Ejercicios</h2>
+<p>Crea cada medida y compruébala en una tarjeta o en una tabla con <code>Calendario[anio]</code>.</p>
+<div class="ejercicio">
+<p><span class="num-ej">1.</span> <code>[Venta]</code> sin ningún filtro, y en 2026.</p>
+<details class="solucion"><summary>Valor esperado</summary><p>Total: <span data-valor="pbi_venta_total">$1.418.623.721</span>. 2026: <span data-valor="pbi_venta_2026">$714.973.608</span>, igual que en SQL y en Excel.</p></details>
+</div>
+<div class="ejercicio">
+<p><span class="num-ej">2.</span> <code>[Pedidos]</code> y <code>[Ticket promedio]</code> de 2026.</p>
+<details class="solucion"><summary>Valor esperado</summary><p><span data-valor="pbi_pedidos_2026">10.233</span> pedidos y un ticket de <span data-valor="pbi_ticket_2026">$69.869</span>. Si te dio un ticket mucho menor, contaste líneas en vez de pedidos: revisa el <code>DISTINCTCOUNT</code>.</p></details>
+</div>
+<div class="ejercicio">
+<p><span class="num-ej">3.</span> <code>[Margen %]</code> de 2025 y de 2026.</p>
+<details class="solucion"><summary>Valor esperado</summary><p>2025: <span data-valor="pbi_margen_2025">33,7%</span>. 2026: <span data-valor="pbi_margen_2026">37,1%</span>. Recuerda la limitación del Proyecto 1: el costo es el del catálogo actual.</p></details>
+</div>
+<div class="ejercicio">
+<p><span class="num-ej">4.</span> <code>[% online]</code> de 2026 y <code>[% del total]</code> de Herramientas en 2026.</p>
+<details class="solucion"><summary>Valor esperado</summary><p>Online: <span data-valor="pbi_online_2026">24,8%</span>. Herramientas: <span data-valor="pbi_herramientas_pct">23,4%</span>.</p></details>
+</div>
+<div class="ejercicio">
+<p><span class="num-ej">5.</span> <code>[Crecimiento %]</code> de 2026 sin el filtro <code>hasta_ultima_venta</code> y con él. Explica la diferencia con tus palabras.</p>
+<details class="solucion"><summary>Valor esperado</summary><p>Sin el filtro: <span data-valor="pbi_crec_enganoso">1,6%</span>. Con el filtro: <span data-valor="pbi_crec_comparable">14,4%</span>. La explicación está en <a href="#comparable">la trampa del periodo comparable</a>.</p></details>
+</div>
+<div class="ejercicio">
+<p><span class="num-ej">6.</span> <code>[Crecimiento %]</code> de Antofagasta en 2026 (con el filtro).</p>
+<details class="solucion"><summary>Valor esperado</summary><p><span data-valor="pbi_antofa_crec">-7,1%</span>, igual que en el Proyecto 1.</p></details>
+</div>
+<div class="ejercicio">
+<p><span class="num-ej">7.</span> <code>[Clientes activos]</code> en 2026.</p>
+<details class="solucion"><summary>Valor esperado</summary><p><span data-valor="pbi_clientes_2026">2.331</span>.</p></details>
+</div>
+
+<h2 id="documentacion">Para profundizar</h2>
+<ul>
+<li><a href="https://learn.microsoft.com/es-es/dax/">Referencia oficial de DAX</a>, en español.</li>
+<li><a href="https://learn.microsoft.com/es-es/power-bi/transform-model/desktop-quickstart-learn-dax-basics">Conceptos básicos de DAX</a>, en Microsoft Learn.</li>
+<li><a href="https://dax.guide/">DAX Guide</a>: cada función con ejemplos (en inglés; no es oficial, pero es la referencia que usa todo el mundo).</li>
+<li><a href="https://www.sqlbi.com/articles/">Artículos de SQLBI</a>, los especialistas en DAX más citados (en inglés).</li>
+</ul>
+
+<div class="fin-pagina"><button class="marcar" type="button">Marcar como terminada</button></div>
+<nav class="anterior-siguiente" aria-label="Páginas anterior y siguiente"></nav>
+</main>
+<footer class="pie">Guía de estudio para prácticas de informática · Los datos de práctica son ficticios.</footer>
+</body>
+</html>

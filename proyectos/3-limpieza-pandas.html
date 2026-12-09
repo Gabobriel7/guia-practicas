@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="es" data-raiz="..">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proyecto 3: limpiar datos sucios con pandas · Guía de prácticas</title>
+<meta name="description" content="Proyecto de portafolio: limpiar una exportación de ventas con fechas mezcladas, textos inconsistentes, números como texto, vacíos y atípicos, con registro de calidad y cuadratura contra la base de datos.">
+<link rel="icon" href="../assets/icono.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/estilo.css">
+<script>try{var t=JSON.parse(localStorage.getItem("guia-practicas:tema"));if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" defer></script>
+<script src="../assets/paginas.js" defer></script>
+<script src="../assets/guia.js" defer></script>
+</head>
+<body>
+<a class="saltar" href="#contenido">Saltar al contenido</a>
+<header class="barra">
+<button class="boton-barra menu-boton" type="button" aria-controls="menu" aria-expanded="false">Menú</button>
+<a class="marca" href="../index.html">Guía de <span>prácticas</span></a>
+<button class="boton-barra tema-boton" type="button" aria-label="Cambiar entre tema claro y oscuro">Tema</button>
+</header>
+<nav id="menu" class="menu" aria-label="Contenido de la guía"></nav>
+<main id="contenido" class="pagina">
+<p class="migas">Python para datos · 4 de 5 · Proyecto</p>
+<h1>Proyecto 3: limpiar datos sucios con pandas</h1>
+<p class="bajada">La misma exportación sucia que limpiaste en Excel, ahora con un script que se puede volver a ejecutar cada vez que llegue un archivo nuevo. Es un proyecto que se entiende rápido en una entrevista y muestra criterio, no solo código.</p>
+
+<div class="ficha">
+<div><strong>Tiempo</strong>8 horas</div>
+<div><strong>Necesitas</strong><a href="../python/2-pandas.html">pandas</a> y haber leído <a href="../excel/3-limpiar-datos.html">Limpiar datos en Excel</a></div>
+<div><strong>Demuestra</strong>Python, pandas, calidad de datos, validación y documentación</div>
+</div>
+<nav class="indice-pagina" aria-label="En esta página"></nav>
+
+<h2 id="encargo">El encargo</h2>
+<div class="ejercicio">
+<p><strong>De:</strong> Jefatura de Control de Gestión<br><strong>Para:</strong> practicante</p>
+<p>Te paso la exportación de ventas en tienda del cuarto trimestre de 2025 que sacamos del sistema antiguo. Necesitamos que quede usable para cargarla al nuevo sistema, y saber cuánto podemos confiar en ella: qué problemas tiene, cuántas filas afecta cada uno y si cuadra con lo que tenemos registrado. El próximo trimestre llega otra igual.</p>
+</div>
+<p>"El próximo trimestre llega otra igual" significa: no la arregles a mano, escribe un proceso. Y "cuánto podemos confiar" significa: el entregable incluye un informe de calidad, no solo un archivo limpio.</p>
+
+<h2 id="estructura">Estructura del proyecto</h2>
+<pre><code class="language-plaintext">limpieza-ventas/
+├── datos/crudos/ventas_sucias.csv     copia del archivo original, que no se modifica
+├── datos/maestros/productos.csv       y sucursales.csv
+├── limpiar.py                         funciones de limpieza y un main()
+├── salidas/                           ventas_limpias.csv, devoluciones.csv, apartadas.csv
+├── requirements.txt
+└── README.md                          el informe de calidad</code></pre>
+
+<h2 id="pasos">Los pasos</h2>
+
+<h3>1. Leer sin dejar que pandas adivine</h3>
+<p>Con los valores por defecto, la lectura ni siquiera funciona:</p>
+<pre><code class="language-python" data-ejecutar="error">import pandas as pd
+
+pd.read_csv("datos/ventas_sucias.csv")</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">ParserError: Error tokenizing data. C error: Expected 2 fields in line 55, saw 3</code></pre><!--/resultado-->
+<p>El archivo está separado por punto y coma, como lo exporta un Excel en Chile, y los nombres de producto tienen comas ("2,5 mm"), así que pandas encuentra más columnas de las esperadas. Hay que decirle el separador, la codificación (UTF-8 con BOM, por eso <code>utf-8-sig</code>) y que lea todo como texto. Si dejas que adivine tipos, "01/10/2025" o "0,1" se convierten mal sin avisar.</p>
+<pre><code class="language-python" data-ejecutar>crudo = pd.read_csv("datos/ventas_sucias.csv", sep=";", encoding="utf-8-sig",
+                    dtype=str, keep_default_na=False)
+crudo.head()</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">        Fecha N° Pedido  Sucursal                            Producto     Categoria Cantidad  \
+0  2025-10-01      7708  SANTIAGO  Cable eléctrico 2,5 mm rollo 100 m  Electricidad        1   
+1  2025-10-01      7709  Santiago         Silicona  baño transparente    Gasfitería            
+2  01/10/2025      7709  Santiago       Esmeril angular 115 mm 850W    Herramientas        1   
+3   1-10-2025      7709  Santiago           Foco LED solar con sensor  Electricidad        1   
+4  2025-10-01      7710  Santiago               Barniz marino 1/4 gal      Pinturas        2   
+
+  Precio Unitario Descuento       Vendedor  
+0         $52.990            Gonzalo Reyes  
+1          $3.990        0%  Gonzalo Reyes  
+2         $32.990       10%  Gonzalo Reyes  
+3         $13.990       0,1  Gonzalo Reyes  
+4         $11.990        0%  Gonzalo Reyes</code></pre><!--/resultado-->
+<p><code>keep_default_na=False</code> evita que las celdas vacías se conviertan en <code>NaN</code>: así puedes contarlas como texto vacío.</p>
+
+<h3>2. Perfilar antes de limpiar</h3>
+<p>Mide cada problema y guarda el número: va al informe. Algunas herramientas útiles:</p>
+<pre><code class="language-python" data-ejecutar>print("Filas:", len(crudo))
+print("Duplicadas:", crudo.duplicated().sum())
+print("Formas de escribir la sucursal:", crudo["Sucursal"].nunique())
+print("Celdas vacías por columna:")
+print((crudo == "").sum())</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">Filas: 5605
+Duplicadas: 83
+Formas de escribir la sucursal: 35
+Celdas vacías por columna:
+Fecha                 0
+N° Pedido             0
+Sucursal              0
+Producto              0
+Categoria           455
+Cantidad             89
+Precio Unitario       0
+Descuento          1396
+Vendedor            107
+dtype: int64</code></pre><!--/resultado-->
+<details class="pista"><summary>Más herramientas de perfilado</summary><p><code>crudo["Sucursal"].value_counts()</code> muestra cada variante con su frecuencia. <code>crudo["Fecha"].str.len().value_counts()</code> delata formatos distintos por su largo. <code>crudo["Descuento"].unique()</code> muestra todos los formatos de descuento.</p></details>
+
+<h3>3. Quitar duplicados y convertir fechas</h3>
+<p>Los duplicados se quitan con <code>drop_duplicates()</code>, y deben ser <span data-valor="su_duplicadas">83</span>. Desde aquí, todos los conteos son sobre los datos sin duplicados; por eso algunos son un poco menores que en el perfilado (por ejemplo, 450 categorías vacías en vez de 455). Para las fechas, no uses <code>pd.to_datetime</code> sin formato: tendría que adivinar si "01/10/2025" es el 1 de octubre o el 10 de enero. Prueba cada formato por separado y quédate con el que funcione:</p>
+<pre><code class="language-python" data-ejecutar>ejemplo = pd.Series(["2025-10-01", "01/10/2025", "1-10-2025"])
+iso = pd.to_datetime(ejemplo, format="%Y-%m-%d", errors="coerce")
+barras = pd.to_datetime(ejemplo, format="%d/%m/%Y", errors="coerce")
+guiones = pd.to_datetime(ejemplo, format="%d-%m-%Y", errors="coerce")
+iso.fillna(barras).fillna(guiones)</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">0   2025-10-01
+1   2025-10-01
+2   2025-10-01
+dtype: datetime64[us]</code></pre><!--/resultado-->
+<p><code>errors="coerce"</code> deja <code>NaT</code> (fecha vacía) donde el formato no calza, y <code>fillna</code> va completando con el siguiente formato. Al final, cuenta los <code>NaT</code> que queden: deben ser cero.</p>
+
+<h3>4. Unificar sucursales y productos</h3>
+<p>La misma idea de la clave de Excel: llevar cada variante a una forma comparable y buscarla en un diccionario.</p>
+<pre><code class="language-python" data-ejecutar>import unicodedata
+
+
+def normalizar(texto):
+    """
+    Inputs: texto (str).
+    Return: el texto en minúsculas, sin tildes y sin espacios de más.
+    Qué hace: deja comparables "  VIÑA DEL MAR", "Vina del Mar" y "viña del mar".
+    """
+    sin_tildes = "".join(c for c in unicodedata.normalize("NFD", texto) if unicodedata.category(c) != "Mn")
+    return " ".join(sin_tildes.lower().split())
+
+
+[normalizar(s) for s in ["  VIÑA DEL MAR", "Vina del Mar", " viña del mar "]]</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">[&#x27;vina del mar&#x27;, &#x27;vina del mar&#x27;, &#x27;vina del mar&#x27;]</code></pre><!--/resultado-->
+<p><code>unicodedata.normalize("NFD", ...)</code> separa cada letra de su tilde (la "ñ" pasa a ser "n" más una virgulilla), y después se descartan las marcas. Con <code>sucursales.csv</code> armas el diccionario clave → nombre oficial y lo aplicas con <code>.map()</code>. Si alguna fila no se encuentra, márcala como "REVISAR" en vez de dejarla vacía.</p>
+<p>Para los productos basta con <code>.str.split().str.join(" ")</code>, que deja un solo espacio entre palabras. Con el nombre limpio, completa las <span data-valor="su_categoria_vacia">450</span> categorías vacías usando <code>productos.csv</code>.</p>
+
+<h3>5. Números guardados como texto</h3>
+<pre><code class="language-python" data-ejecutar>def convertir_descuento(texto):
+    """
+    Inputs: texto (str) como "10%", "0,1", "0.1" o vacío.
+    Return: el descuento como proporción (0.1).
+    Qué hace: entiende los cuatro formatos que aparecen en la exportación.
+    """
+    texto = texto.strip()
+    if texto == "":
+        return 0.0
+    if texto.endswith("%"):
+        return float(texto[:-1]) / 100
+    return float(texto.replace(",", "."))
+
+
+[convertir_descuento(d) for d in ["10%", "0,1", "0.1", "", "0%"]]</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">[0.1, 0.1, 0.1, 0.0, 0.0]</code></pre><!--/resultado-->
+<p>El precio se limpia con <code>.str.replace("$", "").str.replace(".", "")</code> y <code>.astype(int)</code>. Para la cantidad usa <code>pd.to_numeric(..., errors="coerce")</code>: lo que no sea número queda como <code>NaN</code> y lo puedes contar.</p>
+
+<h3>6. Clasificar las filas problemáticas</h3>
+<p>Igual que en Excel: sin cantidad (<span data-valor="su_cantidad_vacia">88</span>), devolución con cantidad negativa (<span data-valor="su_negativas">56</span>) y cantidad mayor a 60 para revisar (<span data-valor="su_atipicas">16</span>). Cada grupo se guarda en su propio archivo; solo las filas OK siguen. Deben quedar <span data-valor="su_filas_limpias">5.362</span> filas, con una venta de <span data-valor="su_venta_limpia">$155.824.914</span>.</p>
+<details class="pista"><summary>Pista: una columna de estado</summary><p>Con <code>numpy.select(condiciones, etiquetas, default="OK")</code> asignas una etiqueta según la primera condición que se cumpla, como un <code>SI.CONJUNTO</code>. Después, <code>value_counts()</code> sobre esa columna te da los números del informe.</p></details>
+
+<h3>7. Validar y cuadrar</h3>
+<p>Un script de limpieza debe comprobar sus propios resultados. Las aserciones (<code>assert</code>) detienen el programa si algo que debería ser cierto no lo es:</p>
+<pre><code class="language-python">assert limpias["fecha"].notna().all(), "Quedaron fechas sin convertir"
+assert (limpias["sucursal"] != "REVISAR").all(), "Hay sucursales sin reconocer"
+assert limpias["cantidad"].between(1, 60).all(), "Hay cantidades fuera de rango"
+assert limpias["fecha"].between("2025-10-01", "2025-12-31").all(), "Hay fechas fuera del trimestre"</code></pre>
+<p>Después, la <strong>cuadratura</strong>: compara con una fuente confiable. Consulta en PostgreSQL las líneas de venta en tienda no canceladas de ese trimestre, como en <a href="../python/2-pandas.html#sql">pandas paso a paso</a>. Deben ser <span data-valor="su_verdad_lineas">5.522</span>, que es exactamente lo que suman tus <span data-valor="su_filas_limpias">5.362</span> filas OK y las <span data-valor="su_apartadas">160</span> apartadas. Cuando un número cuadra así, puedes decir con seguridad que no perdiste ni inventaste datos.</p>
+
+<h2 id="informe">El informe de calidad en el README</h2>
+<pre><code class="language-plaintext"># Limpieza de ventas del cuarto trimestre de 2025
+
+Script en Python (pandas) que limpia la exportación del sistema antiguo y
+reporta la calidad de los datos. Se ejecuta con: python limpiar.py
+
+## Resultado
+- 5.605 filas leídas; 5.362 quedan limpias (95,7%).
+- Las filas limpias más las apartadas cuadran con las 5.522 líneas
+  registradas en la base de datos.
+
+## Problemas encontrados
+| Problema                         | Filas | Tratamiento                     |
+|----------------------------------|-------|---------------------------------|
+| Filas duplicadas                 |    83 | Eliminadas                      |
+| Fechas en tres formatos          | todas | Convertidas a fecha             |
+| Sucursal escrita de 35 formas    | todas | Unificadas en 8                 |
+| Categoría vacía                  |   450 | Completada desde el maestro     |
+| (...)                            |       |                                 |
+
+## Recomendaciones para el sistema nuevo
+- Validar que la cantidad sea un número positivo al momento de registrar.
+- Usar listas cerradas para sucursal y categoría.</code></pre>
+<p>Las recomendaciones son lo que convierte un trabajo de limpieza en un aporte: no solo arreglaste los datos, propusiste cómo evitar que vuelvan a llegar mal.</p>
+
+<h2 id="calidad">Revisión antes de publicar</h2>
+<ul class="lista-check">
+<li><input type="checkbox" id="p3-c1" data-check="p3-c1"><label for="p3-c1">El script corre de principio a fin con <code>python limpiar.py</code>, sin pasos manuales.</label></li>
+<li><input type="checkbox" id="p3-c2" data-check="p3-c2"><label for="p3-c2">Cada función tiene su bloque de documentación.</label></li>
+<li><input type="checkbox" id="p3-c3" data-check="p3-c3"><label for="p3-c3">El archivo crudo no se modifica; todo se escribe en <code>salidas/</code>.</label></li>
+<li><input type="checkbox" id="p3-c4" data-check="p3-c4"><label for="p3-c4">Los números de control coinciden y la cuadratura da exacta.</label></li>
+<li><input type="checkbox" id="p3-c5" data-check="p3-c5"><label for="p3-c5">El README tiene la tabla de problemas y al menos dos recomendaciones.</label></li>
+</ul>
+
+<h2 id="mas">Para subir el nivel</h2>
+<ul>
+<li><strong>Pruebas automáticas.</strong> Las pruebas aparecen en el 21% de los avisos de desarrollo. Instala <code>pytest</code>, crea <code>test_limpiar.py</code> con funciones como <code>def test_descuento_porcentaje(): assert convertir_descuento("10%") == 0.1</code> y córrelas con <code>pytest</code>. Prueba cada formato raro que encontraste.</li>
+<li><strong>Parámetros.</strong> Que el archivo de entrada se pase al ejecutar: <code>python limpiar.py datos/crudos/otro.csv</code>, con <code>sys.argv</code> o <code>argparse</code>.</li>
+<li><strong>Cargar el resultado a PostgreSQL</strong> con <code>limpias.to_sql("ventas_t4_2025", motor, schema="practica")</code>.</li>
+</ul>
+<p>La solución de referencia está en <a href="https://github.com/Gabobriel7/guia-practicas/blob/main/soluciones/proyecto-3-limpieza.py"><code>soluciones/proyecto-3-limpieza.py</code></a>. Mírala al terminar: compara tus decisiones con las suyas, más que el código línea por línea.</p>
+
+<h2 id="entrevista">Cómo contarlo en una entrevista</h2>
+<blockquote class="nota"><p>"Limpié con pandas una exportación de ventas de un sistema antiguo que tenía fechas en tres formatos, sucursales escritas de 35 formas, precios como texto y cantidades vacías o imposibles. Escribí funciones para cada problema y un script que se puede volver a correr con el archivo del trimestre siguiente. Separé devoluciones y errores en vez de borrarlos, documenté cuántas filas afectaba cada problema y validé el resultado cuadrándolo contra la base de datos: las filas limpias más las apartadas coincidían exactamente con lo registrado."</p></blockquote>
+
+<div class="fin-pagina"><button class="marcar" type="button">Marcar como terminada</button></div>
+<nav class="anterior-siguiente" aria-label="Páginas anterior y siguiente"></nav>
+</main>
+<footer class="pie">Guía de estudio para prácticas de informática · Los datos de práctica son ficticios.</footer>
+</body>
+</html>

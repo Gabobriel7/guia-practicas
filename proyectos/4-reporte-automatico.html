@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="es" data-raiz="..">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proyecto 4: reporte automático con Python · Guía de prácticas</title>
+<meta name="description" content="Proyecto de portafolio: script en Python que consulta PostgreSQL con parámetros, calcula indicadores, genera un Excel con formato y gráfico, deja registro y se programa con systemd para correr solo cada mes.">
+<link rel="icon" href="../assets/icono.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/estilo.css">
+<script>try{var t=JSON.parse(localStorage.getItem("guia-practicas:tema"));if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" defer></script>
+<script src="../assets/paginas.js" defer></script>
+<script src="../assets/guia.js" defer></script>
+</head>
+<body>
+<a class="saltar" href="#contenido">Saltar al contenido</a>
+<header class="barra">
+<button class="boton-barra menu-boton" type="button" aria-controls="menu" aria-expanded="false">Menú</button>
+<a class="marca" href="../index.html">Guía de <span>prácticas</span></a>
+<button class="boton-barra tema-boton" type="button" aria-label="Cambiar entre tema claro y oscuro">Tema</button>
+</header>
+<nav id="menu" class="menu" aria-label="Contenido de la guía"></nav>
+<main id="contenido" class="pagina">
+<p class="migas">Python para datos · 5 de 5 · Proyecto</p>
+<h1>Proyecto 4: reporte automático con Python</h1>
+<p class="bajada">El reporte del Proyecto 2, pero sin que nadie tenga que abrir Excel: un script consulta la base, calcula los indicadores y deja el archivo listo el día 1 de cada mes. "Automatizar reportes" es la tarea que más se repite en los avisos.</p>
+
+<div class="ficha">
+<div><strong>Tiempo</strong>8 horas</div>
+<div><strong>Necesitas</strong><a href="../python/2-pandas.html">pandas</a>, el <a href="2-excel-reporte.html">Proyecto 2</a> y PostgreSQL encendido</div>
+<div><strong>Demuestra</strong>Automatización, Python con SQL, generar Excel y programar tareas en Linux</div>
+</div>
+<nav class="indice-pagina" aria-label="En esta página"></nav>
+
+<h2 id="encargo">El encargo</h2>
+<div class="ejercicio">
+<p><strong>De:</strong> Subgerencia de Control de Gestión<br><strong>Para:</strong> practicante</p>
+<p>El reporte mensual quedó muy bien, pero alguien tiene que acordarse de hacerlo y toma una mañana. ¿Se puede generar solo? Necesitamos el mismo resumen, el detalle por sucursal y el top de productos, en Excel, listo el primer día hábil de cada mes.</p>
+</div>
+
+<h2 id="estructura">Estructura</h2>
+<pre><code class="language-plaintext">reporte-automatico/
+├── reporte.py          el script
+├── .env                DB_URL=... (no se sube a GitHub)
+├── .env.ejemplo        el mismo archivo sin la clave real
+├── requirements.txt
+├── salidas/            reporte_2026-11.xlsx, reporte.log
+└── README.md</code></pre>
+
+<h2 id="pasos">Los pasos</h2>
+<h3>1. Funciones con una sola responsabilidad</h3>
+<p>Antes de escribir código, divide el problema. Cada función hace una cosa y se puede probar por separado:</p>
+<div class="tabla"><table>
+<thead><tr><th>Función</th><th>Recibe</th><th>Devuelve</th></tr></thead>
+<tbody>
+<tr><td><code>rango_del_mes(texto)</code></td><td>"2026-11" o nada</td><td>(1 de noviembre, 1 de diciembre)</td></tr>
+<tr><td><code>consultar(motor, inicio, fin)</code></td><td>conexión y fechas</td><td>totales, sucursales y productos</td></tr>
+<tr><td><code>calcular_indicadores(datos)</code></td><td>lo consultado</td><td>lista de (nombre, valor)</td></tr>
+<tr><td><code>escribir_excel(ruta, ...)</code></td><td>indicadores y tablas</td><td>el archivo .xlsx</td></tr>
+<tr><td><code>main()</code></td><td>nada</td><td>llama a todo en orden y deja registro</td></tr>
+</tbody></table></div>
+
+<h3>2. Consultas con parámetros</h3>
+<p>Las fechas del mes entran a la consulta como <strong>parámetros</strong>, nunca pegadas en el texto del SQL:</p>
+<pre><code class="language-python">from sqlalchemy import text
+
+SQL_TOTALES = text("""
+    SELECT sum(monto) AS venta, count(DISTINCT pedido_id) AS pedidos
+    FROM ventas_detalle
+    WHERE estado = 'Entregado' AND fecha &gt;= :inicio AND fecha &lt; :fin
+""")
+
+with motor.connect() as conexion:
+    totales = conexion.execute(SQL_TOTALES, {"inicio": inicio, "fin": fin}).mappings().one()</code></pre>
+<aside class="ojo"><strong>Por qué no armar el SQL con f-strings</strong>Escribir <code>f"... WHERE fecha &gt;= '{inicio}'"</code> funciona, pero si alguna vez el valor viene de un usuario, alguien puede escribir SQL dentro del valor y ejecutarlo en tu base. Eso se llama <strong>inyección SQL</strong> y es uno de los ataques más conocidos. Con parámetros, la base trata el valor siempre como dato, nunca como código. Es una buena respuesta si en una entrevista te preguntan por seguridad.</aside>
+
+<h3>3. Calcular y escribir el Excel</h3>
+<p>Los indicadores son los mismos del Proyecto 2. Para el Excel, <code>pandas.ExcelWriter</code> con el motor <code>openpyxl</code> escribe las tablas, y después se usa openpyxl directamente para el formato: <code>number_format = "#,##0"</code> para pesos, <code>"0.0%"</code> para porcentajes, un relleno rojo (<code>PatternFill</code>) para las sucursales bajo la meta y un <code>BarChart</code> con el cumplimiento.</p>
+
+<h3>4. Elegir el mes al ejecutar</h3>
+<p>Con <code>argparse</code>, el script acepta <code>--mes 2026-11</code>, y si no se lo das, usa el último mes completo. Así sirve para generar el reporte atrasado de cualquier mes y también para correr solo. De regalo, <code>python reporte.py --help</code> muestra la ayuda.</p>
+
+<h3>5. Dejar registro</h3>
+<p>Un script que corre solo, a las 8 de la mañana, sin nadie mirando, tiene que dejar escrito qué hizo. El módulo <code>logging</code> escribe en la terminal y en un archivo a la vez:</p>
+<pre><code class="language-python">import logging
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s",
+                    handlers=[logging.FileHandler("salidas/reporte.log"), logging.StreamHandler()])
+logging.info("Reporte guardado en %s", ruta)
+logging.warning("No hay ventas entre %s y %s", inicio, fin)</code></pre>
+
+<h3>6. Probarlo</h3>
+<p>Con noviembre de 2026, la salida debe ser esta (los indicadores coinciden con los del Proyecto 2, que hiciste en Excel):</p>
+<pre><code class="language-bash">python reporte.py --mes 2026-11</code></pre>
+<pre class="salida"><code class="nohighlight">INFO Venta del mes                      77.363.838
+INFO Variación contra el mes anterior   3,7%
+INFO Pedidos                            1.119
+INFO Ticket promedio                    69.137
+INFO Porcentaje online                  27,5%
+INFO Meta del mes                       82.600.000
+INFO Cumplimiento de la meta            93,7%
+INFO Sucursales bajo la meta            6
+INFO Reporte guardado en salidas/reporte_2026-11.xlsx</code></pre>
+<p>Y con un mes sin datos, como diciembre de 2026, no debe caerse: tiene que avisar y terminar.</p>
+<pre class="salida"><code class="nohighlight">WARNING No hay ventas entre 2026-12-01 y 2027-01-01; no se genera el reporte</code></pre>
+
+<h2 id="programar">Programarlo en Linux con systemd</h2>
+<p>En Linux, las tareas programadas se hacen con un <strong>temporizador de systemd</strong>, el mismo sistema que administra los servicios. Se necesitan dos archivos en <code>~/.config/systemd/user/</code>. El primero dice <em>qué</em> ejecutar:</p>
+<pre><code class="language-ini"># ~/.config/systemd/user/reporte-copihue.service
+[Unit]
+Description=Reporte comercial mensual de Comercial Copihue
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/Proyectos/reporte-automatico
+ExecStart=%h/Proyectos/reporte-automatico/.venv/bin/python reporte.py</code></pre>
+<p>El segundo dice <em>cuándo</em>:</p>
+<pre><code class="language-ini"># ~/.config/systemd/user/reporte-copihue.timer
+[Unit]
+Description=Genera el reporte comercial el día 1 de cada mes
+
+[Timer]
+OnCalendar=*-*-01 08:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target</code></pre>
+<p><code>%h</code> es tu carpeta personal. Se usa el Python del entorno virtual, así no hace falta activarlo. <code>Persistent=true</code> hace que, si el computador estaba apagado el día 1, el reporte se genere apenas lo enciendas. Para activarlo y revisarlo:</p>
+<pre><code class="language-bash">systemctl --user daemon-reload
+systemctl --user enable --now reporte-copihue.timer
+systemctl --user list-timers                         # cuándo corre la próxima vez
+systemctl --user start reporte-copihue.service       # probarlo ahora, sin esperar
+journalctl --user -u reporte-copihue.service         # ver qué pasó
+systemd-analyze calendar '*-*-01 08:00:00'           # comprobar la expresión de fecha</code></pre>
+<aside class="nota"><strong>Dos detalles</strong>Los temporizadores de usuario corren mientras tienes la sesión iniciada; para que corran aunque no hayas entrado, activa <code>loginctl enable-linger</code>. Y la alternativa clásica es <code>cron</code> (no viene instalado en CachyOS; se instala con <code>sudo pacman -S cronie</code>). En Windows, lo mismo se hace con el Programador de tareas, y en empresas con herramientas como Airflow o Power Automate.</aside>
+
+<h2 id="calidad">Revisión antes de publicar</h2>
+<ul class="lista-check">
+<li><input type="checkbox" id="p4-c1" data-check="p4-c1"><label for="p4-c1">Noviembre da exactamente los indicadores de arriba.</label></li>
+<li><input type="checkbox" id="p4-c2" data-check="p4-c2"><label for="p4-c2">Un mes sin datos avisa y termina sin error.</label></li>
+<li><input type="checkbox" id="p4-c3" data-check="p4-c3"><label for="p4-c3">La conexión se lee de <code>.env</code> o de una variable de entorno, y <code>.env</code> está en el <code>.gitignore</code>.</label></li>
+<li><input type="checkbox" id="p4-c4" data-check="p4-c4"><label for="p4-c4">Todas las consultas usan parámetros.</label></li>
+<li><input type="checkbox" id="p4-c5" data-check="p4-c5"><label for="p4-c5">El temporizador aparece en <code>systemctl --user list-timers</code>.</label></li>
+<li><input type="checkbox" id="p4-c6" data-check="p4-c6"><label for="p4-c6">El README explica cómo instalarlo, configurarlo y programarlo, con una captura del Excel.</label></li>
+</ul>
+
+<h2 id="mas">Para subir el nivel</h2>
+<ul>
+<li><strong>Pruebas.</strong> <code>rango_del_mes</code> es fácil de probar con pytest: diciembre debe terminar el 1 de enero del año siguiente y febrero debe funcionar en años bisiestos.</li>
+<li><strong>Enviarlo por correo</strong> con <code>smtplib</code> y una contraseña de aplicación guardada en <code>.env</code>.</li>
+<li><strong>Comparar con el mismo mes del año anterior</strong>, ahora que la base tiene los dos años.</li>
+</ul>
+<p>La solución de referencia completa, que generó la salida de arriba, está en <a href="https://github.com/Gabobriel7/guia-practicas/blob/main/soluciones/proyecto-4-reporte.py"><code>soluciones/proyecto-4-reporte.py</code></a>.</p>
+
+<h2 id="entrevista">Cómo contarlo en una entrevista</h2>
+<blockquote class="nota"><p>"Automaticé un reporte comercial mensual que se hacía a mano en Excel. El script en Python consulta PostgreSQL con consultas parametrizadas, calcula los indicadores, genera un Excel con formato condicional y un gráfico, y deja un registro de lo que hizo. Lo programé con un temporizador de systemd para que corra el día 1 de cada mes, y si no hay datos avisa en vez de fallar. Valida contra el reporte manual: los indicadores coinciden exactamente."</p></blockquote>
+
+<div class="fin-pagina"><button class="marcar" type="button">Marcar como terminada</button></div>
+<nav class="anterior-siguiente" aria-label="Páginas anterior y siguiente"></nav>
+</main>
+<footer class="pie">Guía de estudio para prácticas de informática · Los datos de práctica son ficticios.</footer>
+</body>
+</html>

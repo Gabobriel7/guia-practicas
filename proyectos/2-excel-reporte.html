@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="es" data-raiz="..">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proyecto 2: reporte mensual en Excel · Guía de prácticas</title>
+<meta name="description" content="Proyecto de portafolio: reporte comercial mensual en Excel que se actualiza cambiando una celda, con indicadores, cumplimiento de metas, tablas dinámicas, gráficos y segmentaciones.">
+<link rel="icon" href="../assets/icono.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/estilo.css">
+<script>try{var t=JSON.parse(localStorage.getItem("guia-practicas:tema"));if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<script src="../assets/paginas.js" defer></script>
+<script src="../assets/guia.js" defer></script>
+</head>
+<body>
+<a class="saltar" href="#contenido">Saltar al contenido</a>
+<header class="barra">
+<button class="boton-barra menu-boton" type="button" aria-controls="menu" aria-expanded="false">Menú</button>
+<a class="marca" href="../index.html">Guía de <span>prácticas</span></a>
+<button class="boton-barra tema-boton" type="button" aria-label="Cambiar entre tema claro y oscuro">Tema</button>
+</header>
+<nav id="menu" class="menu" aria-label="Contenido de la guía"></nav>
+<main id="contenido" class="pagina">
+<p class="migas">Excel · 4 de 4 · Proyecto</p>
+<h1>Proyecto 2: reporte mensual en Excel</h1>
+<p class="bajada">Muchas prácticas de control de gestión, datos y operaciones consisten en esto: un reporte que se entrega todos los meses. Lo vas a construir de forma que el mes siguiente baste con cambiar una celda.</p>
+
+<div class="ficha">
+<div><strong>Tiempo</strong>8 a 10 horas</div>
+<div><strong>Necesitas</strong>Las tres páginas de Excel</div>
+<div><strong>Demuestra</strong>Excel avanzado, indicadores, visualización y automatizar un reporte</div>
+</div>
+<nav class="indice-pagina" aria-label="En esta página"></nav>
+
+<h2 id="encargo">El encargo</h2>
+<div class="ejercicio">
+<p><strong>De:</strong> Subgerencia de Control de Gestión<br><strong>Para:</strong> practicante</p>
+<p>Necesito el reporte comercial de noviembre para el comité del lunes: cómo nos fue en el mes, contra la meta y contra octubre, qué sucursales están bajo la meta y qué productos movieron la venta. Una hoja de resumen que se entienda en un minuto, y el detalle atrás. Ojalá que el mes que viene no tengamos que hacerlo todo de nuevo.</p>
+</div>
+<p>La última frase es la que más importa: un reporte que se rehace a mano cada mes es frágil y lento. Uno que se actualiza cambiando el mes demuestra que sabes automatizar, que es lo que piden el 40% de los avisos.</p>
+
+<h2 id="estructura">Estructura del libro</h2>
+<p>Parte de tu <code>ventas_2026.xlsx</code> con las columnas que agregaste en las páginas anteriores (<code>monto</code>, <code>categoria</code>, <code>region</code>, <code>nombre</code> y <code>mes</code> en Ventas; <code>venta</code> y <code>cumplimiento</code> en Metas). Ordena las hojas así:</p>
+<ol>
+<li><strong>Resumen:</strong> los indicadores y dos gráficos. Es lo único que va a mirar el comité.</li>
+<li><strong>Sucursales:</strong> meta, venta y cumplimiento de cada una en el mes, ordenadas y con colores.</li>
+<li><strong>Productos:</strong> tabla dinámica con el top 10 y la venta por categoría.</li>
+<li><strong>Ventas, Productos, Sucursales y Metas:</strong> los datos.</li>
+<li><strong>Notas:</strong> de dónde vienen los datos, qué cuenta como venta y qué se debe actualizar cada mes.</li>
+</ol>
+
+<h2 id="mes">La celda que controla todo</h2>
+<p>En la hoja Resumen, celda <code>B1</code>, pon el mes del reporte como fecha: <code>=FECHA(2026;11;1)</code>. Mejor aún, conviértela en una lista desplegable (Datos, Validación de datos, Lista) con los meses disponibles. <strong>Todas</strong> las fórmulas del reporte van a mirar esa celda. Si cambias B1 a octubre, el reporte entero pasa a octubre.</p>
+
+<h2 id="indicadores">Los indicadores</h2>
+<p>Los valores esperados son los de noviembre de 2026. Si alguno no te calza, revisa primero el filtro de estado.</p>
+<div class="tabla"><table>
+<thead><tr><th>Indicador</th><th>Fórmula</th><th>Noviembre</th></tr></thead>
+<tbody>
+<tr><td>Venta del mes</td><td><code>=SUMAR.SI.CONJUNTO(Ventas[monto];Ventas[estado];"Entregado";Ventas[mes];$B$1)</code></td><td class="num"><span data-valor="p2_venta_nov">$77.363.838</span></td></tr>
+<tr><td>Venta del mes anterior</td><td>La misma, con <code>FECHA.MES($B$1;-1)</code> en vez de <code>$B$1</code></td><td class="num"><span data-valor="p2_venta_oct">$74.590.682</span></td></tr>
+<tr><td>Variación contra el mes anterior</td><td><code>=venta_mes/venta_anterior-1</code></td><td class="num"><span data-valor="p2_var_mes">3,7%</span></td></tr>
+<tr><td>Pedidos</td><td><code>=FILAS(UNICOS(FILTRAR(Ventas[pedido_id];(Ventas[estado]="Entregado")*(Ventas[mes]=$B$1))))</code></td><td class="num"><span data-valor="p2_pedidos_nov">1.119</span></td></tr>
+<tr><td>Ticket promedio</td><td><code>=venta_mes/pedidos</code></td><td class="num"><span data-valor="p2_ticket_nov">$69.137</span></td></tr>
+<tr><td>Porcentaje online</td><td><code>SUMAR.SI.CONJUNTO</code> con <code>Ventas[canal];"&lt;&gt;Tienda"</code>, dividido por la venta del mes</td><td class="num"><span data-valor="p2_online_nov">27,5%</span></td></tr>
+<tr><td>Meta del mes</td><td><code>=SUMAR.SI(Metas[mes];$B$1;Metas[meta_venta])</code></td><td class="num"><span data-valor="p2_meta_nov">$82.600.000</span></td></tr>
+<tr><td>Cumplimiento</td><td><code>=venta_mes/meta_mes</code></td><td class="num"><span data-valor="p2_cumpl_nov">93,7%</span></td></tr>
+<tr><td>Sucursales bajo la meta</td><td><code>=CONTAR.SI.CONJUNTO(Metas[mes];$B$1;Metas[cumplimiento];"&lt;1")</code></td><td class="num"><span data-valor="p2_bajo_meta_nov">6</span></td></tr>
+</tbody></table></div>
+<p>Dos detalles técnicos. Primero, el ticket necesita los pedidos <em>distintos</em>, y por eso se combinan FILTRAR y UNICOS: dentro de FILTRAR, multiplicar dos condiciones equivale a un "y". Segundo, si una celda de indicador muestra la fórmula en vez del resultado, revisa que la celda no tenga formato de texto.</p>
+<aside class="ojo"><strong>Comparar contra el año anterior</strong>Este archivo solo trae 2026, así que se compara contra el mes anterior y la meta. En retail lo normal es comparar contra el mismo mes del año pasado, porque noviembre siempre vende más que octubre. Anótalo en la hoja Notas como limitación. En Power BI, con los dos años, sí lo vas a hacer.</aside>
+
+<h2 id="graficos">Gráficos del resumen</h2>
+<ol>
+<li><strong>Tendencia:</strong> venta y meta de cada mes del año hasta el mes elegido (columnas y línea, como en el ejercicio 5 de tablas dinámicas). Título: la conclusión, por ejemplo "La venta se mantiene bajo la meta casi todo el año".</li>
+<li><strong>Cumplimiento por sucursal en el mes:</strong> barras horizontales ordenadas de menor a mayor, con las que están bajo 100% en un color y el resto en gris.</li>
+</ol>
+<p>Agrega una segmentación por región si tu Excel la permite, conectada a las tablas dinámicas de la hoja Productos.</p>
+
+<h2 id="conclusiones">Las conclusiones en tres líneas</h2>
+<p>Arriba del resumen, un recuadro con tres frases que respondan al encargo. Por ejemplo: "Noviembre vendió $77,4 millones, 3,7% más que octubre, pero quedó en 93,7% de la meta. Seis de las diez sucursales están bajo su meta; Puerto Montt, recién abierta, es la más lejana. El canal online ya aporta el 27,5% de la venta". Escríbelas tú, con tus números.</p>
+
+<h2 id="publicar">Publicarlo</h2>
+<ol class="pasos">
+<li>Descarga el libro desde OneDrive (Archivo, Guardar como, Descargar una copia) y guárdalo como <code>reporte-mensual-copihue.xlsx</code> en la carpeta del proyecto.</li>
+<li>Toma capturas del Resumen y de Sucursales (con <kbd>Imprimir pantalla</kbd> en KDE se abre Spectacle) y guárdalas en <code>imagenes/</code>.</li>
+<li>Escribe el README: el encargo en una línea, una captura, las tres conclusiones, la lista de técnicas usadas (BUSCARX, SUMAR.SI.CONJUNTO, matrices dinámicas, tablas dinámicas, segmentaciones, validación de datos) y cómo se actualiza el mes.</li>
+<li>Publícalo con <code>gh repo create</code> y fíjalo en tu perfil.</li>
+</ol>
+
+<h2 id="calidad">Revisión antes de publicar</h2>
+<ul class="lista-check">
+<li><input type="checkbox" id="p2-c1" data-check="p2-c1"><label for="p2-c1">Al cambiar B1 a octubre, todos los indicadores y gráficos cambian.</label></li>
+<li><input type="checkbox" id="p2-c2" data-check="p2-c2"><label for="p2-c2">Los indicadores de noviembre coinciden con la tabla de arriba.</label></li>
+<li><input type="checkbox" id="p2-c3" data-check="p2-c3"><label for="p2-c3">No hay números escritos a mano en el Resumen: todo sale de fórmulas.</label></li>
+<li><input type="checkbox" id="p2-c4" data-check="p2-c4"><label for="p2-c4">Pesos con separador de miles y porcentajes con un decimal.</label></li>
+<li><input type="checkbox" id="p2-c5" data-check="p2-c5"><label for="p2-c5">Los títulos de los gráficos dicen una conclusión.</label></li>
+<li><input type="checkbox" id="p2-c6" data-check="p2-c6"><label for="p2-c6">La hoja Notas explica qué es venta y qué se actualiza cada mes.</label></li>
+</ul>
+
+<h2 id="entrevista">Cómo contarlo en una entrevista</h2>
+<blockquote class="nota"><p>"Armé un reporte comercial mensual en Excel para una cadena de tiendas. Lo diseñé para que se actualice cambiando una sola celda: los indicadores usan SUMAR.SI.CONJUNTO y funciones de matriz dinámica que dependen del mes elegido. Incluye cumplimiento de metas por sucursal con formato condicional, tablas dinámicas con segmentaciones y gráficos con títulos que dicen la conclusión. La idea era que el reporte del mes siguiente tomara minutos y no horas."</p></blockquote>
+<p>Es muy probable que en una entrevista de una práctica de datos o de gestión te den un Excel y te pidan una tabla dinámica o un BUSCARX en vivo. Este proyecto es tu práctica para ese momento.</p>
+
+<div class="fin-pagina"><button class="marcar" type="button">Marcar como terminada</button></div>
+<nav class="anterior-siguiente" aria-label="Páginas anterior y siguiente"></nav>
+</main>
+<footer class="pie">Guía de estudio para prácticas de informática · Los datos de práctica son ficticios.</footer>
+</body>
+</html>

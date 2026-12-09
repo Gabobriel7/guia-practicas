@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="es" data-raiz="..">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Estadística descriptiva y gráficos · Guía de prácticas</title>
+<meta name="description" content="Repaso de estadística descriptiva aplicada a datos de negocio (media, mediana, desviación, percentiles, atípicos, correlación, promedio ponderado) y gráficos claros con matplotlib.">
+<link rel="icon" href="../assets/icono.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/estilo.css">
+<script>try{var t=JSON.parse(localStorage.getItem("guia-practicas:tema"));if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" defer></script>
+<script src="../assets/paginas.js" defer></script>
+<script src="../assets/guia.js" defer></script>
+</head>
+<body>
+<a class="saltar" href="#contenido">Saltar al contenido</a>
+<header class="barra">
+<button class="boton-barra menu-boton" type="button" aria-controls="menu" aria-expanded="false">Menú</button>
+<a class="marca" href="../index.html">Guía de <span>prácticas</span></a>
+<button class="boton-barra tema-boton" type="button" aria-label="Cambiar entre tema claro y oscuro">Tema</button>
+</header>
+<nav id="menu" class="menu" aria-label="Contenido de la guía"></nav>
+<main id="contenido" class="pagina">
+<p class="migas">Python para datos · 3 de 5</p>
+<h1>Estadística descriptiva y gráficos</h1>
+<p class="bajada">Lo que viste en Estadística, aplicado a datos de negocio: qué número describe mejor a un grupo, cómo detectar valores raros y cómo mostrar todo en un gráfico que se entienda solo.</p>
+
+<div class="ficha">
+<div><strong>Tiempo</strong>5 horas</div>
+<div><strong>Necesitas</strong><a href="2-pandas.html">pandas paso a paso</a></div>
+<div><strong>Al terminar sabrás</strong>Describir datos con los números correctos y graficarlos bien</div>
+</div>
+<nav class="indice-pagina" aria-label="En esta página"></nav>
+
+<h2 id="datos">Los datos de esta página</h2>
+<p>Vas a trabajar con el <strong>ticket</strong>: el total de cada pedido entregado. Es un buen ejemplo porque, como casi todo en ventas, no se distribuye de forma simétrica.</p>
+<pre><code class="language-python" data-ejecutar>import pandas as pd
+import matplotlib.pyplot as plt
+from matplotlib.ticker import FuncFormatter
+
+pedidos = pd.read_csv("datos/tienda/pedidos.csv", parse_dates=["fecha"])
+detalle = pd.read_csv("datos/tienda/detalle_pedido.csv")
+productos = pd.read_csv("datos/tienda/productos.csv")
+detalle["monto"] = detalle["cantidad"] * detalle["precio_unitario"] * (1 - detalle["descuento"])
+ventas = (detalle.merge(pedidos, on="pedido_id")
+          .merge(productos[["producto_id", "nombre", "categoria", "precio_lista"]], on="producto_id"))
+entregadas = ventas[ventas["estado"] == "Entregado"]
+
+tickets = entregadas.groupby(["pedido_id", "canal"], as_index=False)["monto"].sum()
+tickets["monto"].describe().round()</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">count     20388.0
+mean      69581.0
+std       65661.0
+min         502.0
+25%       21279.0
+50%       49915.0
+75%       97500.0
+max      625690.0
+Name: monto, dtype: float64</code></pre><!--/resultado-->
+
+<h2 id="centro">Media, mediana y moda</h2>
+<ul>
+<li><strong>Media</strong> (promedio): la suma dividida por la cantidad. Usa todos los valores, así que unos pocos muy grandes la mueven mucho.</li>
+<li><strong>Mediana</strong>: el valor del medio al ordenar. La mitad de los pedidos está bajo ella y la mitad sobre ella. No le afectan los extremos.</li>
+<li><strong>Moda</strong>: el valor más repetido. Sirve sobre todo para categorías o cantidades enteras.</li>
+</ul>
+<pre><code class="language-python" data-ejecutar>print(f"Media:   {tickets['monto'].mean():,.0f}")
+print(f"Mediana: {tickets['monto'].median():,.0f}")
+print(f"Moda de unidades por línea: {entregadas['cantidad'].mode()[0]}")</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">Media:   69,581
+Mediana: 49,915
+Moda de unidades por línea: 1</code></pre><!--/resultado-->
+<p>La media supera a la mediana por casi 20 mil pesos. Eso indica una distribución <strong>asimétrica hacia la derecha</strong>: muchos pedidos chicos y unos pocos muy grandes, sobre todo de empresas. En ese caso, decir "el cliente típico gasta $70 mil" sería engañoso: la mitad gasta menos de $50 mil.</p>
+<aside class="clave"><strong>Regla práctica</strong>Si la media y la mediana se parecen, cualquiera sirve. Si son muy distintas, informa la mediana como valor típico y explica que hay valores grandes. Sueldos, precios de casas y tickets de compra casi siempre son así.</aside>
+
+<h2 id="dispersion">Dispersión: cuánto varían los datos</h2>
+<ul>
+<li><strong>Rango</strong>: máximo menos mínimo. Fácil, pero depende de dos valores extremos.</li>
+<li><strong>Varianza</strong>: el promedio de las distancias al cuadrado respecto de la media. <strong>Desviación estándar</strong>: su raíz, que vuelve a estar en pesos.</li>
+<li><strong>Muestral o poblacional</strong>: pandas calcula la desviación muestral (divide por n − 1) porque supone que tus datos son una muestra. Con miles de datos la diferencia es mínima. NumPy, en cambio, divide por n por defecto: si comparas resultados entre librerías, ahí está la diferencia.</li>
+<li><strong>Percentiles</strong>: el percentil 90 es el valor bajo el cual está el 90% de los datos. Los cuartiles son los percentiles 25, 50 y 75.</li>
+</ul>
+<pre><code class="language-python" data-ejecutar>tickets["monto"].quantile([0.10, 0.25, 0.50, 0.75, 0.90, 0.99]).round()</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">0.10      8990.0
+0.25     21279.0
+0.50     49915.0
+0.75     97500.0
+0.90    157082.0
+0.99    300428.0
+Name: monto, dtype: float64</code></pre><!--/resultado-->
+<p>Los percentiles cuentan una historia que el promedio esconde: el 10% de los pedidos supera los $157 mil y el 1% supera los $300 mil, mientras que una cuarta parte no llega a $22 mil.</p>
+
+<h2 id="atipicos">Valores atípicos con el rango intercuartílico</h2>
+<p>El <strong>rango intercuartílico</strong> (IQR) es la distancia entre el percentil 75 y el 25: el ancho del 50% central de los datos. Una regla común marca como atípico lo que está a más de 1,5 IQR sobre el tercer cuartil o bajo el primero. Es la regla que usan los diagramas de caja.</p>
+<pre><code class="language-python" data-ejecutar>q1, q3 = tickets["monto"].quantile([0.25, 0.75])
+iqr = q3 - q1
+limite = q3 + 1.5 * iqr
+atipicos = tickets[tickets["monto"] &gt; limite]
+
+print(f"Límite superior: {limite:,.0f}")
+print(f"Pedidos sobre el límite: {len(atipicos)} de {len(tickets)} ({len(atipicos) / len(tickets):.1%})")</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">Límite superior: 211,832
+Pedidos sobre el límite: 855 de 20388 (4.2%)</code></pre><!--/resultado-->
+<p>Atípico no significa error. Aquí son compras grandes reales, probablemente de empresas. Un atípico se investiga antes de decidir: puede ser un error de tipeo (como las cantidades de 500 en los datos sucios) o el dato más importante del análisis.</p>
+
+<h2 id="graficos">Gráficos con matplotlib</h2>
+<p>matplotlib es la librería base de gráficos en Python. Se trabaja con una <em>figura</em> (el lienzo) y uno o más <em>ejes</em> (cada gráfico). La forma recomendada es <code>fig, ax = plt.subplots()</code> y después llamar a métodos de <code>ax</code>.</p>
+<h3>Distribución: histograma</h3>
+<pre><code class="language-python" data-ejecutar="grafico=histograma-ticket.png">fig, ax = plt.subplots()
+ax.hist(tickets["monto"], bins=60, range=(0, 400000), color="#0d6b61")
+ax.axvline(tickets["monto"].median(), color="black", linestyle="--", label="Mediana")
+ax.axvline(tickets["monto"].mean(), color="#b35c00", linestyle=":", label="Media")
+ax.xaxis.set_major_formatter(FuncFormatter(lambda x, _: f"{x / 1000:.0f} mil"))
+ax.set_title("La mitad de los pedidos es de menos de $50 mil")
+ax.set_xlabel("Total del pedido")
+ax.set_ylabel("Pedidos")
+ax.legend()
+plt.show()</code></pre>
+<!--resultado--><figure><img src="../assets/img/histograma-ticket.png" alt="Gráfico: La mitad de los pedidos es de menos de $50 mil" width="733" height="414"></figure><!--/resultado-->
+<p>Fíjate en la cola larga hacia la derecha: es la asimetría que explicaba la diferencia entre media y mediana. <code>range</code> recorta el eje en $400 mil para que la forma se vea; los pocos pedidos más grandes quedan fuera del dibujo, y eso se dice en el texto.</p>
+<h3>Tendencia: líneas</h3>
+<pre><code class="language-python" data-ejecutar="grafico=venta-mensual.png">mensual = entregadas.groupby([entregadas["fecha"].dt.year.rename("anio"),
+                              entregadas["fecha"].dt.month.rename("mes")])["monto"].sum().unstack(0)
+
+fig, ax = plt.subplots()
+ax.plot(mensual.index, mensual[2025] / 1e6, color="#9aa4af", marker="o", label="2025")
+ax.plot(mensual.index, mensual[2026] / 1e6, color="#0d6b61", marker="o", linewidth=2.5, label="2026")
+ax.set_xticks(range(1, 13), ["E", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"])
+ax.set_ylim(0, None)
+ax.set_title("2026 supera a 2025 en cada mes de enero a noviembre")
+ax.set_ylabel("Millones de pesos")
+ax.legend(frameon=False)
+plt.show()</code></pre>
+<!--resultado--><figure><img src="../assets/img/venta-mensual.png" alt="Gráfico: 2026 supera a 2025 en cada mes de enero a noviembre" width="713" height="392"></figure><!--/resultado-->
+<p>El año de interés va en color y el de comparación en gris, y el eje parte en cero. <code>unstack(0)</code> convierte los años, que estaban en el índice, en columnas: queda una tabla con un mes por fila y un año por columna.</p>
+<h3>Comparar categorías: barras horizontales</h3>
+<pre><code class="language-python" data-ejecutar="grafico=categorias.png">v26 = entregadas[entregadas["fecha"].dt.year == 2026]
+por_categoria = v26.groupby("categoria")["monto"].sum().sort_values() / 1e6
+
+fig, ax = plt.subplots()
+colores = ["#0d6b61" if c == "Herramientas" else "#c5ccd3" for c in por_categoria.index]
+ax.barh(por_categoria.index, por_categoria.values, color=colores)
+for i, valor in enumerate(por_categoria.values):
+    ax.text(valor + 2, i, f"{valor:.0f}", va="center")
+ax.set_title("Herramientas es la categoría que más vende en 2026 (millones de pesos)")
+ax.set_xticks([])
+plt.show()</code></pre>
+<!--resultado--><figure><img src="../assets/img/categorias.png" alt="Gráfico: Herramientas es la categoría que más vende en 2026 (millones de pesos)" width="784" height="367"></figure><!--/resultado-->
+<p>Barras horizontales porque los nombres son largos, ordenadas para que el ranking se lea solo, y con el valor escrito, lo que permite quitar el eje. Un color para lo que quieres destacar y gris para el resto.</p>
+
+<h2 id="correlacion">Correlación: ¿se mueven juntas?</h2>
+<p>El coeficiente de correlación de Pearson va de −1 a 1. Cerca de 1, cuando una variable sube la otra también; cerca de −1, cuando una sube la otra baja; cerca de 0, no hay relación lineal. ¿Los productos más caros venden menos unidades?</p>
+<pre><code class="language-python" data-ejecutar="grafico=precio-unidades.png">por_producto = v26.groupby("nombre").agg(precio=("precio_lista", "first"), unidades=("cantidad", "sum"))
+r = por_producto["precio"].corr(por_producto["unidades"])
+
+fig, ax = plt.subplots()
+ax.scatter(por_producto["precio"] / 1000, por_producto["unidades"], color="#0d6b61", alpha=0.7)
+ax.set_xlabel("Precio de lista (miles de pesos)")
+ax.set_ylabel("Unidades vendidas en 2026")
+ax.set_title(f"A mayor precio, menos unidades (r = {r:.2f})")
+plt.show()</code></pre>
+<!--resultado--><figure><img src="../assets/img/precio-unidades.png" alt="Gráfico: A mayor precio, menos unidades (r = -0.32)" width="733" height="414"></figure><!--/resultado-->
+<p>La relación es negativa, como se esperaba. Dos advertencias que se preguntan en entrevistas. Primero, <strong>correlación no implica causalidad</strong>: dos cosas pueden moverse juntas porque ambas dependen de una tercera, como la temporada. Segundo, Pearson mide relaciones en línea recta: una relación curva puede dar un r bajo aunque exista.</p>
+
+<h2 id="ponderado">Promedio simple y promedio ponderado</h2>
+<p>"¿Cuál es el precio promedio de lo que vendemos?" tiene dos respuestas, y elegir la equivocada es un error frecuente:</p>
+<pre><code class="language-python" data-ejecutar>simple = productos["precio_lista"].mean()
+ponderado = v26["monto"].sum() / v26["cantidad"].sum()
+
+print(f"Promedio simple del catálogo:     {simple:,.0f}")
+print(f"Precio promedio por unidad vendida: {ponderado:,.0f}")</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">Promedio simple del catálogo:     26,821
+Precio promedio por unidad vendida: 15,208</code></pre><!--/resultado-->
+<p>El primero trata igual a todos los productos del catálogo. El segundo pondera por lo que realmente se vende, y como se venden muchas más unidades baratas (enchufes, codos, brochas), es mucho menor. Para hablar de "lo que paga un cliente por unidad", el correcto es el ponderado.</p>
+<aside class="nota"><strong>Una trampa conocida: la paradoja de Simpson</strong>Una tendencia que aparece en cada grupo puede invertirse al juntar los grupos. Por ejemplo, el margen podría subir en tienda y en online por separado, pero bajar en el total, si el canal con menor margen creció mucho. Por eso, cuando un número total sorprende, se revisa también por grupo.</aside>
+
+<h2 id="ejercicios">Ejercicios</h2>
+<div class="ejercicio">
+<p><span class="num-ej">1.</span> Calcula la media, la mediana y el percentil 90 del ticket para cada canal. ¿En qué canal se separan más la media y la mediana?</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-python" data-ejecutar>resumen = tickets.groupby("canal")["monto"].agg(
+    media="mean",
+    mediana="median",
+    p90=lambda s: s.quantile(0.9),
+)
+resumen["media_sobre_mediana"] = resumen["media"] / resumen["mediana"]
+resumen.round(2)</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">           media   mediana        p90  media_sobre_mediana
+canal                                                     
+App     72328.01  52383.25  162032.60                 1.38
+Tienda  69382.42  49381.00  156645.50                 1.41
+Web     68810.63  49342.25  154750.25                 1.39</code></pre><!--/resultado-->
+</details></div>
+<div class="ejercicio">
+<p><span class="num-ej">2.</span> ¿Qué porcentaje de los pedidos entregados supera los $200.000? ¿Qué porcentaje de la venta total aportan?</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-python" data-ejecutar>grandes = tickets["monto"] &gt; 200000
+print(f"Pedidos: {grandes.mean():.1%}")
+print(f"Venta:   {tickets.loc[grandes, 'monto'].sum() / tickets['monto'].sum():.1%}")</code></pre>
+<!--resultado--><pre class="salida"><code class="nohighlight">Pedidos: 5.0%
+Venta:   18.9%</code></pre><!--/resultado-->
+<p>El promedio de una columna de <code>True</code> y <code>False</code> es la proporción de <code>True</code>: un atajo muy usado.</p>
+</details></div>
+<div class="ejercicio">
+<p><span class="num-ej">3.</span> Haz un diagrama de caja del ticket por canal. ¿Coincide con lo que encontraste en el ejercicio 1?</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-python" data-ejecutar="grafico=caja-canales.png">canales = ["Tienda", "Web", "App"]
+datos_caja = [tickets.loc[tickets["canal"] == c, "monto"] / 1000 for c in canales]
+
+fig, ax = plt.subplots()
+ax.boxplot(datos_caja, tick_labels=canales, showfliers=False)
+ax.set_ylabel("Total del pedido (miles de pesos)")
+ax.set_title("Los tres canales tienen tickets parecidos")
+plt.show()</code></pre>
+<!--resultado--><figure><img src="../assets/img/caja-canales.png" alt="Gráfico: Los tres canales tienen tickets parecidos" width="723" height="392"></figure><!--/resultado-->
+<p>La caja va del percentil 25 al 75 y la línea del medio es la mediana. <code>showfliers=False</code> oculta los atípicos para que se vean las cajas; menciónalo si lo haces en un informe.</p>
+</details></div>
+
+<h2 id="documentacion">Para profundizar</h2>
+<ul>
+<li><a href="https://matplotlib.org/stable/users/explain/quick_start.html">Guía rápida de matplotlib</a> y su <a href="https://matplotlib.org/stable/gallery/index.html">galería de ejemplos</a>.</li>
+<li><a href="https://pandas.pydata.org/docs/user_guide/visualization.html">Gráficos directamente desde pandas</a>.</li>
+<li><a href="https://www.kaggle.com/learn/data-visualization">Curso de visualización de Kaggle Learn</a> (en inglés, usa seaborn).</li>
+</ul>
+
+<div class="fin-pagina"><button class="marcar" type="button">Marcar como terminada</button></div>
+<nav class="anterior-siguiente" aria-label="Páginas anterior y siguiente"></nav>
+</main>
+<footer class="pie">Guía de estudio para prácticas de informática · Los datos de práctica son ficticios.</footer>
+</body>
+</html>

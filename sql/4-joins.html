@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="es" data-raiz="..">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JOIN: unir tablas en SQL · Guía de prácticas</title>
+<meta name="description" content="INNER, LEFT, FULL y CROSS JOIN, autojoins, anti-joins, el error de las filas duplicadas y la diferencia entre filtrar en ON o en WHERE, con ejercicios resueltos.">
+<link rel="icon" href="../assets/icono.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/estilo.css">
+<script>try{var t=JSON.parse(localStorage.getItem("guia-practicas:tema"));if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" defer></script>
+<script src="../assets/paginas.js" defer></script>
+<script src="../assets/guia.js" defer></script>
+</head>
+<body>
+<a class="saltar" href="#contenido">Saltar al contenido</a>
+<header class="barra">
+<button class="boton-barra menu-boton" type="button" aria-controls="menu" aria-expanded="false">Menú</button>
+<a class="marca" href="../index.html">Guía de <span>prácticas</span></a>
+<button class="boton-barra tema-boton" type="button" aria-label="Cambiar entre tema claro y oscuro">Tema</button>
+</header>
+<nav id="menu" class="menu" aria-label="Contenido de la guía"></nav>
+<main id="contenido" class="pagina">
+<p class="migas">SQL y PostgreSQL · 4 de 7</p>
+<h1>Unir tablas con JOIN</h1>
+<p class="bajada">Los datos útiles casi nunca están en una sola tabla. JOIN las combina usando las claves que viste en el repaso.</p>
+
+<div class="ficha">
+<div><strong>Tiempo</strong>4 a 5 horas</div>
+<div><strong>Necesitas</strong>Haber hecho <a href="3-agrupar.html">Agrupar y resumir</a></div>
+<div><strong>Al terminar sabrás</strong>Combinar varias tablas sin perder ni duplicar filas</div>
+</div>
+<nav class="indice-pagina" aria-label="En esta página"></nav>
+
+<h2 id="idea">La idea</h2>
+<p>En <code>pedidos</code> está el <code>cliente_id</code>, pero no el nombre del cliente. Para mostrarlo hay que ir a buscarlo a <code>clientes</code>, emparejando las filas donde los dos <code>cliente_id</code> son iguales. Eso es un JOIN.</p>
+<pre><code class="language-sql" data-ejecutar="filas=5">SELECT p.pedido_id, p.fecha, c.nombre AS cliente, c.segmento
+FROM pedidos p
+JOIN clientes c ON c.cliente_id = p.cliente_id
+ORDER BY p.pedido_id
+LIMIT 5;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>pedido_id</th><th>fecha</th><th>cliente</th><th>segmento</th></tr></thead><tbody><tr><td class=num>1</td><td>2025-01-02</td><td>Mantención Cordillera Azul SpA</td><td>Empresa</td></tr><tr><td class=num>2</td><td>2025-01-02</td><td>Joaquín Silva Pizarro</td><td>Persona</td></tr><tr><td class=num>3</td><td>2025-01-02</td><td>Sebastián García Reyes</td><td>Persona</td></tr><tr><td class=num>4</td><td>2025-01-02</td><td>Andrés Bravo Hernández</td><td>Persona</td></tr><tr><td class=num>5</td><td>2025-01-02</td><td>Felipe Riquelme Díaz</td><td>Persona</td></tr></tbody></table></div><p class="pie-resultado">5 filas.</p></div><!--/resultado-->
+<ul>
+<li><code>pedidos p</code> le da un apodo corto a la tabla. Con varias tablas, escribe siempre <code>p.columna</code>: si dos tablas tienen una columna con el mismo nombre, el motor no sabe cuál quieres.</li>
+<li><code>ON</code> dice cómo se emparejan las filas. Casi siempre es clave foránea = clave primaria.</li>
+<li><code>JOIN</code> a secas es <code>INNER JOIN</code>.</li>
+</ul>
+
+<h2 id="tipos">Los tipos de JOIN con tablas de juguete</h2>
+<p>Para ver la diferencia entre los tipos, usa dos tablas mínimas: tres clientes y cuatro compras. Una compra es de un cliente que no existe (el 4) y un cliente no tiene compras (Carla). El <code>WITH</code> con que empieza cada consulta solo crea esas tablas de juguete; lo explicamos en la página siguiente.</p>
+<pre><code class="language-sql" data-ejecutar>WITH clientes_j(id, nombre) AS (VALUES (1, 'Ana'), (2, 'Beto'), (3, 'Carla')),
+     compras_j(cliente_id, producto) AS (VALUES (1, 'Taladro'), (1, 'Pintura'), (2, 'Manguera'), (4, 'Cable'))
+SELECT c.nombre, k.producto
+FROM clientes_j c
+INNER JOIN compras_j k ON k.cliente_id = c.id;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>nombre</th><th>producto</th></tr></thead><tbody><tr><td>Ana</td><td>Taladro</td></tr><tr><td>Ana</td><td>Pintura</td></tr><tr><td>Beto</td><td>Manguera</td></tr></tbody></table></div><p class="pie-resultado">3 filas.</p></div><!--/resultado-->
+<p><strong>INNER JOIN</strong> deja solo las filas que tienen pareja en ambos lados. Carla no aparece (no compró) y la compra del cliente 4 tampoco (no existe). Ana aparece dos veces porque tiene dos compras.</p>
+<pre><code class="language-sql" data-ejecutar>WITH clientes_j(id, nombre) AS (VALUES (1, 'Ana'), (2, 'Beto'), (3, 'Carla')),
+     compras_j(cliente_id, producto) AS (VALUES (1, 'Taladro'), (1, 'Pintura'), (2, 'Manguera'), (4, 'Cable'))
+SELECT c.nombre, k.producto
+FROM clientes_j c
+LEFT JOIN compras_j k ON k.cliente_id = c.id;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>nombre</th><th>producto</th></tr></thead><tbody><tr><td>Ana</td><td>Taladro</td></tr><tr><td>Ana</td><td>Pintura</td></tr><tr><td>Beto</td><td>Manguera</td></tr><tr><td>Carla</td><td><span class="nulo">NULL</span></td></tr></tbody></table></div><p class="pie-resultado">4 filas.</p></div><!--/resultado-->
+<p><strong>LEFT JOIN</strong> deja todas las filas de la tabla de la izquierda (la del <code>FROM</code>) aunque no tengan pareja; lo que falta queda en NULL. Carla aparece con producto NULL. <code>RIGHT JOIN</code> es lo mismo al revés y casi no se usa: se prefiere dar vuelta las tablas y usar <code>LEFT</code>.</p>
+<pre><code class="language-sql" data-ejecutar>WITH clientes_j(id, nombre) AS (VALUES (1, 'Ana'), (2, 'Beto'), (3, 'Carla')),
+     compras_j(cliente_id, producto) AS (VALUES (1, 'Taladro'), (1, 'Pintura'), (2, 'Manguera'), (4, 'Cable'))
+SELECT c.nombre, k.cliente_id, k.producto
+FROM clientes_j c
+FULL JOIN compras_j k ON k.cliente_id = c.id;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>nombre</th><th class=num>cliente_id</th><th>producto</th></tr></thead><tbody><tr><td>Ana</td><td class=num>1</td><td>Taladro</td></tr><tr><td>Ana</td><td class=num>1</td><td>Pintura</td></tr><tr><td>Beto</td><td class=num>2</td><td>Manguera</td></tr><tr><td><span class="nulo">NULL</span></td><td class=num>4</td><td>Cable</td></tr><tr><td>Carla</td><td class=num><span class="nulo">NULL</span></td><td><span class="nulo">NULL</span></td></tr></tbody></table></div><p class="pie-resultado">5 filas.</p></div><!--/resultado-->
+<p><strong>FULL JOIN</strong> deja todo de ambos lados. Sirve para comparar dos listas y ver qué falta en cada una, por ejemplo al cuadrar dos sistemas.</p>
+<aside class="clave"><strong>Pregunta que te van a hacer en una entrevista</strong>"¿Cuál es la diferencia entre INNER y LEFT JOIN?" Responde con un ejemplo como este: INNER solo deja lo que calza en ambas tablas; LEFT deja todo lo de la izquierda y rellena con NULL lo que no calza. Y agrega el efecto que muchos olvidan: si un cliente tiene varias compras, aparece varias veces.</aside>
+
+<h2 id="varias">Unir varias tablas</h2>
+<p>Se encadenan los JOIN, uno por tabla. Esta consulta calcula la venta de 2026 por categoría desde las tablas originales, sin usar la vista. Te da los mismos números que en la página anterior, porque la vista hace exactamente esto.</p>
+<pre><code class="language-sql" data-ejecutar>SELECT pr.categoria,
+       round(sum(d.cantidad * d.precio_unitario * (1 - d.descuento))) AS venta
+FROM detalle_pedido d
+JOIN pedidos   p  ON p.pedido_id   = d.pedido_id
+JOIN productos pr ON pr.producto_id = d.producto_id
+WHERE p.estado = 'Entregado'
+  AND p.fecha &gt;= '2026-01-01'
+GROUP BY pr.categoria
+ORDER BY venta DESC;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>categoria</th><th class=num>venta</th></tr></thead><tbody><tr><td>Herramientas</td><td class=num>167538391</td></tr><tr><td>Electrohogar</td><td class=num>147613178</td></tr><tr><td>Electricidad</td><td class=num>136703515</td></tr><tr><td>Pinturas</td><td class=num>77007080</td></tr><tr><td>Jardín</td><td class=num>67490979</td></tr><tr><td>Gasfitería</td><td class=num>62939940</td></tr><tr><td>Hogar</td><td class=num>55680526</td></tr></tbody></table></div><p class="pie-resultado">7 filas.</p></div><!--/resultado-->
+<p>Un buen hábito: parte por la tabla que tiene el nivel de detalle que necesitas (aquí, una fila por producto vendido) y desde ahí ve agregando las tablas que describen.</p>
+
+<h2 id="left">LEFT JOIN para encontrar lo que falta</h2>
+<p>Un uso muy común: encontrar filas <em>sin</em> pareja. Productos que nunca se han vendido, clientes que nunca compraron. Se hace con LEFT JOIN y luego se filtran las filas donde el lado derecho quedó en NULL. A esto se le llama anti-join.</p>
+<pre><code class="language-sql" data-ejecutar>SELECT pr.producto_id, pr.nombre
+FROM productos pr
+LEFT JOIN detalle_pedido d ON d.producto_id = pr.producto_id
+WHERE d.pedido_id IS NULL;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>producto_id</th><th>nombre</th></tr></thead><tbody><tr><td class=num>109</td><td>Purificador de aire HEPA</td></tr><tr><td class=num>110</td><td>Ventilador de techo con luz LED</td></tr><tr><td class=num>111</td><td>Termo eléctrico 80 L</td></tr></tbody></table></div><p class="pie-resultado">3 filas.</p></div><!--/resultado-->
+<p>La misma pregunta con <code>NOT EXISTS</code>, que muchas veces se lee mejor y es igual de rápida:</p>
+<pre><code class="language-sql" data-ejecutar>SELECT count(*) AS clientes_sin_compras
+FROM clientes c
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM pedidos p
+    WHERE p.cliente_id = c.cliente_id
+);</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>clientes_sin_compras</th></tr></thead><tbody><tr><td class=num>570</td></tr></tbody></table></div><p class="pie-resultado">1 fila.</p></div><!--/resultado-->
+
+<h3 id="on-where">El error de filtrar en WHERE después de un LEFT JOIN</h3>
+<p>Quieres todos los productos con su venta de 2026, incluso los que vendieron cero. Si pones la condición de la tabla derecha en el <code>WHERE</code>, los productos sin ventas desaparecen: su fecha es NULL y no cumple el filtro. El LEFT JOIN se convierte en INNER sin que te des cuenta.</p>
+<pre><code class="language-sql" data-ejecutar>SELECT count(DISTINCT pr.producto_id) AS productos
+FROM productos pr
+LEFT JOIN detalle_pedido d ON d.producto_id = pr.producto_id
+LEFT JOIN pedidos p        ON p.pedido_id = d.pedido_id
+WHERE p.fecha &gt;= '2026-01-01';</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>productos</th></tr></thead><tbody><tr><td class=num>106</td></tr></tbody></table></div><p class="pie-resultado">1 fila.</p></div><!--/resultado-->
+<p>La condición del lado derecho va en el <code>ON</code>. Así el filtro decide qué filas se emparejan, pero no borra productos:</p>
+<pre><code class="language-sql" data-ejecutar>SELECT count(DISTINCT pr.producto_id) AS productos
+FROM productos pr
+LEFT JOIN (detalle_pedido d
+           JOIN pedidos p ON p.pedido_id = d.pedido_id AND p.fecha &gt;= '2026-01-01')
+       ON d.producto_id = pr.producto_id;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>productos</th></tr></thead><tbody><tr><td class=num>111</td></tr></tbody></table></div><p class="pie-resultado">1 fila.</p></div><!--/resultado-->
+<p>Ahora están los 111. Los paréntesis hacen primero el JOIN entre detalle y pedidos de 2026, y después lo unen a productos. En la página siguiente verás una forma más legible con <code>WITH</code>.</p>
+
+<h2 id="self">Unir una tabla consigo misma</h2>
+<p>En <code>vendedores</code>, <code>jefe_id</code> apunta a otro vendedor. Para ver el nombre del jefe se usa la misma tabla dos veces, con apodos distintos. Va con LEFT JOIN para que el gerente, que no tiene jefe, no desaparezca.</p>
+<pre><code class="language-sql" data-ejecutar="filas=8">SELECT v.nombre AS vendedor,
+       v.cargo,
+       j.nombre AS jefe
+FROM vendedores v
+LEFT JOIN vendedores j ON j.vendedor_id = v.jefe_id
+ORDER BY v.vendedor_id
+LIMIT 8;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>vendedor</th><th>cargo</th><th>jefe</th></tr></thead><tbody><tr><td>Francisco Ramírez</td><td>Gerente comercial</td><td><span class="nulo">NULL</span></td></tr><tr><td>Joaquín Bravo</td><td>Jefe de tienda</td><td>Francisco Ramírez</td></tr><tr><td>Gonzalo Reyes</td><td>Vendedor</td><td>Joaquín Bravo</td></tr><tr><td>Lorena Ramírez</td><td>Vendedor</td><td>Joaquín Bravo</td></tr><tr><td>Héctor Orellana</td><td>Vendedor</td><td>Joaquín Bravo</td></tr><tr><td>Valentina Silva</td><td>Vendedor</td><td>Joaquín Bravo</td></tr><tr><td>Luis Gómez</td><td>Jefe de tienda</td><td>Francisco Ramírez</td></tr><tr><td>Valentina Figueroa</td><td>Vendedor</td><td>Luis Gómez</td></tr></tbody></table></div><p class="pie-resultado">8 filas.</p></div><!--/resultado-->
+
+<h2 id="duplicados">El error más común: filas que se multiplican</h2>
+<p>Cuando unes una tabla con otra que tiene varias filas por cada una de la primera (1 a N), las filas de la primera se repiten. Contar o sumar después de eso da números inflados.</p>
+<pre><code class="language-sql" data-ejecutar>SELECT count(*)                    AS filas_despues_del_join,
+       count(DISTINCT p.pedido_id) AS pedidos_reales
+FROM pedidos p
+JOIN detalle_pedido d ON d.pedido_id = p.pedido_id
+WHERE p.fecha &gt;= '2026-01-01';</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>filas_despues_del_join</th><th class=num>pedidos_reales</th></tr></thead><tbody><tr><td class=num>25784</td><td class=num>11041</td></tr></tbody></table></div><p class="pie-resultado">1 fila.</p></div><!--/resultado-->
+<p>El caso peligroso es sumar un valor que pertenece al lado "1". Aquí la meta mensual de cada sucursal se suma una vez por cada pedido del mes:</p>
+<pre><code class="language-sql" data-ejecutar>SELECT s.nombre,
+       sum(m.meta_venta) AS meta_inflada
+FROM metas m
+JOIN sucursales s ON s.sucursal_id = m.sucursal_id
+JOIN pedidos p    ON p.sucursal_id = m.sucursal_id
+                 AND date_trunc('month', p.fecha) = m.mes
+WHERE m.mes = '2026-03-01'
+GROUP BY s.nombre
+ORDER BY s.nombre
+LIMIT 3;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>nombre</th><th class=num>meta_inflada</th></tr></thead><tbody><tr><td>Copihue Antofagasta</td><td class=num>290700000</td></tr><tr><td>Copihue Concepción</td><td class=num>345000000</td></tr><tr><td>Copihue La Serena</td><td class=num>233100000</td></tr></tbody></table></div><p class="pie-resultado">3 filas.</p></div><!--/resultado-->
+<p>La meta real de marzo de Antofagasta es $5.100.000, pero sale $290.700.000: se sumó 57 veces, una por cada pedido del mes. La solución es <strong>agregar primero y unir después</strong>: resumir la venta por sucursal y mes, y recién ahí unirla con las metas, que ya tienen una fila por sucursal y mes. Lo haces en la página siguiente con subconsultas y <code>WITH</code>.</p>
+<aside class="ojo"><strong>Cómo darte cuenta</strong>Antes de confiar en una suma después de un JOIN, cuenta filas: <code>count(*)</code> antes y después de unir. Si crecieron y no lo esperabas, hay una relación 1 a N que está duplicando datos.</aside>
+
+<h2 id="dos-columnas">Unir por más de una columna</h2>
+<p>Las metas se identifican por sucursal <em>y</em> mes, así que el JOIN necesita las dos condiciones. Aquí sí está bien: la meta no se suma, se agrupa por ella.</p>
+<pre><code class="language-sql" data-ejecutar>SELECT s.nombre,
+       m.meta_venta,
+       round(sum(vd.monto))                          AS venta,
+       round(100 * sum(vd.monto) / m.meta_venta, 1) AS cumplimiento_pct
+FROM metas m
+JOIN sucursales s      ON s.sucursal_id = m.sucursal_id
+JOIN ventas_detalle vd ON vd.sucursal_id = m.sucursal_id
+                      AND date_trunc('month', vd.fecha) = m.mes
+                      AND vd.estado = 'Entregado'
+WHERE m.mes = '2026-10-01'
+GROUP BY s.nombre, m.meta_venta
+ORDER BY cumplimiento_pct DESC;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>nombre</th><th class=num>meta_venta</th><th class=num>venta</th><th class=num>cumplimiento_pct</th></tr></thead><tbody><tr><td>Copihue Concepción</td><td class=num>5300000</td><td class=num>8037284</td><td class=num>151.6</td></tr><tr><td>Copihue Temuco</td><td class=num>4800000</td><td class=num>5763333</td><td class=num>120.1</td></tr><tr><td>Copihue Maipú</td><td class=num>7100000</td><td class=num>8280024</td><td class=num>116.6</td></tr><tr><td>Copihue Viña del Mar</td><td class=num>7100000</td><td class=num>7635817</td><td class=num>107.5</td></tr><tr><td>Copihue Online</td><td class=num>17100000</td><td class=num>17837201</td><td class=num>104.3</td></tr><tr><td>Copihue Santiago Centro</td><td class=num>9300000</td><td class=num>9288706</td><td class=num>99.9</td></tr><tr><td>Copihue La Serena</td><td class=num>4200000</td><td class=num>3832164</td><td class=num>91.2</td></tr><tr><td>Copihue Antofagasta</td><td class=num>4700000</td><td class=num>3876710</td><td class=num>82.5</td></tr><tr><td>Copihue Puente Alto</td><td class=num>7900000</td><td class=num>6290751</td><td class=num>79.6</td></tr><tr><td>Copihue Puerto Montt</td><td class=num>11000000</td><td class=num>3748694</td><td class=num>34.1</td></tr></tbody></table></div><p class="pie-resultado">10 filas.</p></div><!--/resultado-->
+
+<h2 id="cross">CROSS JOIN: todas las combinaciones</h2>
+<p><code>CROSS JOIN</code> combina cada fila de una tabla con cada fila de la otra, sin condición. Con 10 sucursales y 7 categorías salen 70 filas. Sirve para armar una grilla completa (por ejemplo, todas las sucursales por todos los meses) y después rellenarla con LEFT JOIN, para que los meses sin venta aparezcan con cero en vez de desaparecer.</p>
+
+<h2 id="ejercicios">Ejercicios</h2>
+
+<div class="ejercicio">
+<p><span class="num-ej">1.</span> En la página anterior encontraste a los 8 clientes con más de 100 pedidos, pero solo su número. Muestra ahora su nombre y segmento.</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>SELECT c.nombre,
+       c.segmento,
+       count(*) AS pedidos
+FROM pedidos p
+JOIN clientes c ON c.cliente_id = p.cliente_id
+GROUP BY c.cliente_id, c.nombre, c.segmento
+HAVING count(*) &gt; 100
+ORDER BY pedidos DESC;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>nombre</th><th>segmento</th><th class=num>pedidos</th></tr></thead><tbody><tr><td>Comercial Las Bandurrias Ltda.</td><td>Empresa</td><td class=num>184</td></tr><tr><td>Héctor Rojas Orellana</td><td>Persona</td><td class=num>171</td></tr><tr><td>Martín López Ramírez</td><td>Persona</td><td class=num>139</td></tr><tr><td>Inmobiliaria Las Acacias SpA</td><td>Empresa</td><td class=num>126</td></tr><tr><td>Nicolás Fernández Carrasco</td><td>Persona</td><td class=num>117</td></tr><tr><td>Mantención Cerro Alto Ltda.</td><td>Empresa</td><td class=num>112</td></tr><tr><td>Camila Bravo Reyes</td><td>Persona</td><td class=num>110</td></tr><tr><td>Mantención El Mirador Ltda.</td><td>Empresa</td><td class=num>103</td></tr></tbody></table></div><p class="pie-resultado">8 filas.</p></div><!--/resultado-->
+<p>Se agrupa también por <code>c.cliente_id</code> por si dos clientes se llaman igual. La mitad son empresas, aunque las empresas son solo el 9% de los clientes: compran seguido y en volumen.</p>
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">2.</span> Calcula la venta de 2026 por región, usando las tablas originales (sin la vista).</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>SELECT s.region,
+       round(sum(d.cantidad * d.precio_unitario * (1 - d.descuento))) AS venta
+FROM detalle_pedido d
+JOIN pedidos    p ON p.pedido_id   = d.pedido_id
+JOIN sucursales s ON s.sucursal_id = p.sucursal_id
+WHERE p.estado = 'Entregado'
+  AND p.fecha &gt;= '2026-01-01'
+GROUP BY s.region
+ORDER BY venta DESC;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>region</th><th class=num>venta</th></tr></thead><tbody><tr><td>Metropolitana</td><td class=num>407698423</td></tr><tr><td>Valparaíso</td><td class=num>73939348</td></tr><tr><td>Biobío</td><td class=num>60810291</td></tr><tr><td>La Araucanía</td><td class=num>50679309</td></tr><tr><td>Antofagasta</td><td class=num>47085058</td></tr><tr><td>Coquimbo</td><td class=num>45848758</td></tr><tr><td>Los Lagos</td><td class=num>28912423</td></tr></tbody></table></div><p class="pie-resultado">7 filas.</p></div><!--/resultado-->
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">3.</span> Lista cada tienda física con el nombre de su jefe de tienda.</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>SELECT s.nombre AS sucursal,
+       v.nombre AS jefe_de_tienda
+FROM sucursales s
+JOIN vendedores v ON v.sucursal_id = s.sucursal_id
+WHERE v.cargo = 'Jefe de tienda'
+ORDER BY s.sucursal_id;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>sucursal</th><th>jefe_de_tienda</th></tr></thead><tbody><tr><td>Copihue Santiago Centro</td><td>Joaquín Bravo</td></tr><tr><td>Copihue Maipú</td><td>Luis Gómez</td></tr><tr><td>Copihue Puente Alto</td><td>Gabriela Herrera</td></tr><tr><td>Copihue Viña del Mar</td><td>Benjamín Gómez</td></tr><tr><td>Copihue Concepción</td><td>Camila Espinoza</td></tr><tr><td>Copihue La Serena</td><td>Benjamín Vera</td></tr><tr><td>Copihue Temuco</td><td>Héctor Araya</td></tr><tr><td>Copihue Antofagasta</td><td>Antonia López</td></tr><tr><td>Copihue Puerto Montt</td><td>Gabriela Vásquez</td></tr></tbody></table></div><p class="pie-resultado">9 filas.</p></div><!--/resultado-->
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">4.</span> ¿Cuántos clientes que se registraron en 2025 nunca han comprado?</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>SELECT count(*) AS registrados_2025_sin_compras
+FROM clientes c
+LEFT JOIN pedidos p ON p.cliente_id = c.cliente_id
+WHERE c.fecha_registro &gt;= '2025-01-01'
+  AND c.fecha_registro &lt; '2026-01-01'
+  AND p.pedido_id IS NULL;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>registrados_2025_sin_compras</th></tr></thead><tbody><tr><td class=num>97</td></tr></tbody></table></div><p class="pie-resultado">1 fila.</p></div><!--/resultado-->
+<p>Aquí el filtro de fecha sí va en el <code>WHERE</code>: es una condición sobre la tabla de la izquierda (clientes), no sobre la de la derecha.</p>
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">5.</span> La venta online se registra en la sucursal "Copihue Online" (Metropolitana), pero los clientes están en todo Chile. Calcula la venta online de 2026 según la región <em>del cliente</em>, y muestra "Sin región" para los que no la tienen.</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar="filas=13">SELECT coalesce(c.region, 'Sin región') AS region_cliente,
+       round(sum(vd.monto))             AS venta_online
+FROM ventas_detalle vd
+JOIN clientes c ON c.cliente_id = vd.cliente_id
+WHERE vd.estado = 'Entregado'
+  AND vd.canal IN ('Web', 'App')
+  AND vd.fecha &gt;= '2026-01-01'
+GROUP BY region_cliente
+ORDER BY venta_online DESC;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>region_cliente</th><th class=num>venta_online</th></tr></thead><tbody><tr><td>Metropolitana</td><td class=num>52812425</td></tr><tr><td>Valparaíso</td><td class=num>26057782</td></tr><tr><td>Biobío</td><td class=num>22436142</td></tr><tr><td>Ñuble</td><td class=num>12113626</td></tr><tr><td>La Araucanía</td><td class=num>11795567</td></tr><tr><td>Antofagasta</td><td class=num>10095965</td></tr><tr><td>Coquimbo</td><td class=num>9981962</td></tr><tr><td>O&#x27;Higgins</td><td class=num>6658151</td></tr><tr><td>Atacama</td><td class=num>6535969</td></tr><tr><td>Magallanes</td><td class=num>5632863</td></tr><tr><td>Maule</td><td class=num>4844343</td></tr><tr><td>Sin región</td><td class=num>4560388</td></tr><tr><td>Los Lagos</td><td class=num>3438024</td></tr></tbody></table></div><p class="pie-resultado">13 filas.</p></div><!--/resultado-->
+<p>Aparecen regiones sin tienda física, como Maule o Magallanes: ahí la tienda online es la única forma de comprar. Es un hallazgo útil para decidir dónde abrir la próxima sucursal.</p>
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">6.</span> ¿Cuáles fueron los 5 productos con más unidades vendidas en 2026? Muestra nombre y categoría.</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>SELECT pr.nombre,
+       pr.categoria,
+       sum(d.cantidad) AS unidades
+FROM detalle_pedido d
+JOIN pedidos   p  ON p.pedido_id   = d.pedido_id
+JOIN productos pr ON pr.producto_id = d.producto_id
+WHERE p.estado = 'Entregado'
+  AND p.fecha &gt;= '2026-01-01'
+GROUP BY pr.producto_id, pr.nombre, pr.categoria
+ORDER BY unidades DESC
+LIMIT 5;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>nombre</th><th>categoria</th><th class=num>unidades</th></tr></thead><tbody><tr><td>Enchufe con USB</td><td>Electricidad</td><td class=num>2553</td></tr><tr><td>Codo PVC 110 mm</td><td>Gasfitería</td><td class=num>2250</td></tr><tr><td>Martillo carpintero 16 oz</td><td>Herramientas</td><td class=num>1755</td></tr><tr><td>Enchufe doble</td><td>Electricidad</td><td class=num>1450</td></tr><tr><td>Set brochas 3 piezas</td><td>Pinturas</td><td class=num>1415</td></tr></tbody></table></div><p class="pie-resultado">5 filas.</p></div><!--/resultado-->
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">7.</span> Muestra los 5 vendedores con más venta en 2026, con el nombre de su sucursal.</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>SELECT v.nombre AS vendedor,
+       s.nombre AS sucursal,
+       round(sum(vd.monto)) AS venta
+FROM ventas_detalle vd
+JOIN vendedores v ON v.vendedor_id = vd.vendedor_id
+JOIN sucursales s ON s.sucursal_id = v.sucursal_id
+WHERE vd.estado = 'Entregado'
+  AND vd.fecha &gt;= '2026-01-01'
+GROUP BY v.vendedor_id, v.nombre, s.nombre
+ORDER BY venta DESC
+LIMIT 5;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>vendedor</th><th>sucursal</th><th class=num>venta</th></tr></thead><tbody><tr><td>Isidora Jara</td><td>Copihue Maipú</td><td class=num>32879182</td></tr><tr><td>Gonzalo Reyes</td><td>Copihue Santiago Centro</td><td class=num>31590061</td></tr><tr><td>Lorena Ramírez</td><td>Copihue Santiago Centro</td><td class=num>31497573</td></tr><tr><td>Cristian Gómez</td><td>Copihue Temuco</td><td class=num>25763387</td></tr><tr><td>Sofía Torres</td><td>Copihue Viña del Mar</td><td class=num>25166933</td></tr></tbody></table></div><p class="pie-resultado">5 filas.</p></div><!--/resultado-->
+<p>La venta online no aparece porque no tiene vendedor y el <code>JOIN</code> (INNER) la deja fuera, que aquí es lo que queremos.</p>
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">8.</span> Reconstruye la vista <code>ventas_detalle</code>: una fila por producto vendido con fecha, canal, estado, sucursal, región, producto, categoría, cantidad, precio, descuento, monto y costo. Comprueba que tu consulta devuelve 51.223 filas, las mismas que <code>detalle_pedido</code>.</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>SELECT count(*) AS filas
+FROM (
+    SELECT d.pedido_id, d.linea, p.fecha, p.canal, p.estado,
+           s.nombre AS sucursal, s.region,
+           pr.nombre AS producto, pr.categoria,
+           d.cantidad, d.precio_unitario, d.descuento,
+           d.cantidad * d.precio_unitario * (1 - d.descuento) AS monto,
+           d.cantidad * pr.costo_unitario                      AS costo
+    FROM detalle_pedido d
+    JOIN pedidos    p  ON p.pedido_id    = d.pedido_id
+    JOIN sucursales s  ON s.sucursal_id  = p.sucursal_id
+    JOIN productos  pr ON pr.producto_id = d.producto_id
+) AS reconstruida;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>filas</th></tr></thead><tbody><tr><td class=num>51223</td></tr></tbody></table></div><p class="pie-resultado">1 fila.</p></div><!--/resultado-->
+<p>Si te diera más filas, algún JOIN estaría duplicando; si te diera menos, algún INNER JOIN estaría dejando filas fuera. Comparar cantidades es la forma más simple de validar un JOIN.</p>
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">9.</span> Puerto Montt abrió en marzo de 2026. Muestra, mes a mes, su meta, su venta y el porcentaje de cumplimiento.</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>SELECT m.mes,
+       m.meta_venta,
+       round(sum(vd.monto))                          AS venta,
+       round(100 * sum(vd.monto) / m.meta_venta, 1) AS cumplimiento_pct
+FROM metas m
+JOIN ventas_detalle vd ON vd.sucursal_id = m.sucursal_id
+                      AND date_trunc('month', vd.fecha) = m.mes
+                      AND vd.estado = 'Entregado'
+WHERE m.sucursal_id = 9
+GROUP BY m.mes, m.meta_venta
+ORDER BY m.mes;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>mes</th><th class=num>meta_venta</th><th class=num>venta</th><th class=num>cumplimiento_pct</th></tr></thead><tbody><tr><td>2026-03-01</td><td class=num>6500000</td><td class=num>1027200</td><td class=num>15.8</td></tr><tr><td>2026-04-01</td><td class=num>7000000</td><td class=num>1276142</td><td class=num>18.2</td></tr><tr><td>2026-05-01</td><td class=num>8000000</td><td class=num>2816627</td><td class=num>35.2</td></tr><tr><td>2026-06-01</td><td class=num>9000000</td><td class=num>4360321</td><td class=num>48.4</td></tr><tr><td>2026-07-01</td><td class=num>9500000</td><td class=num>3684348</td><td class=num>38.8</td></tr><tr><td>2026-08-01</td><td class=num>10000000</td><td class=num>3984955</td><td class=num>39.8</td></tr><tr><td>2026-09-01</td><td class=num>10500000</td><td class=num>3754534</td><td class=num>35.8</td></tr><tr><td>2026-10-01</td><td class=num>11000000</td><td class=num>3748694</td><td class=num>34.1</td></tr><tr><td>2026-11-01</td><td class=num>11500000</td><td class=num>4259604</td><td class=num>37.0</td></tr></tbody></table></div><p class="pie-resultado">9 filas.</p></div><!--/resultado-->
+<p>Diciembre no aparece porque todavía no hay ventas. Si quisieras verlo con venta cero, usarías LEFT JOIN desde <code>metas</code> y <code>coalesce(sum(vd.monto), 0)</code>.</p>
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">10.</span> ¿Qué productos se vendieron en 2025 pero ni una vez en 2026?</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>SELECT DISTINCT vd.producto_id, vd.producto
+FROM ventas_detalle vd
+WHERE vd.fecha &lt; '2026-01-01'
+  AND NOT EXISTS (
+      SELECT 1
+      FROM ventas_detalle v26
+      WHERE v26.producto_id = vd.producto_id
+        AND v26.fecha &gt;= '2026-01-01'
+  );</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>producto_id</th><th>producto</th></tr></thead><tbody><tr><td class=num>107</td><td>Taladro percutor 500W</td></tr><tr><td class=num>108</td><td>Estufa a gas licuado</td></tr></tbody></table></div><p class="pie-resultado">2 filas.</p></div><!--/resultado-->
+<p>Son los dos productos descontinuados. Responder así, con un dato que se puede explicar, da mucha confianza en el análisis.</p>
+</details></div>
+
+<h2 id="documentacion">Para profundizar</h2>
+<ul>
+<li><a href="https://www.postgresql.org/docs/current/tutorial-join.html">Joins entre tablas</a>, del tutorial oficial.</li>
+<li><a href="https://www.postgresql.org/docs/current/queries-table-expressions.html#QUERIES-JOIN">Todos los tipos de JOIN</a>, en la referencia.</li>
+<li><a href="https://sqlbolt.com/lesson/select_queries_with_joins">SQLBolt: lecciones interactivas de JOIN</a> (en inglés).</li>
+</ul>
+
+<div class="fin-pagina"><button class="marcar" type="button">Marcar como terminada</button></div>
+<nav class="anterior-siguiente" aria-label="Páginas anterior y siguiente"></nav>
+</main>
+<footer class="pie">Guía de estudio para prácticas de informática · Los datos de práctica son ficticios.</footer>
+</body>
+</html>

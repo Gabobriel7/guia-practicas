@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="es" data-raiz="..">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proyecto 1: análisis de ventas en SQL · Guía de prácticas</title>
+<meta name="description" content="Proyecto de portafolio: diagnóstico comercial de una tienda con 14 preguntas de negocio resueltas en PostgreSQL, números de control y plantilla de README.">
+<link rel="icon" href="../assets/icono.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/estilo.css">
+<script>try{var t=JSON.parse(localStorage.getItem("guia-practicas:tema"));if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" defer></script>
+<script src="../assets/paginas.js" defer></script>
+<script src="../assets/guia.js" defer></script>
+</head>
+<body>
+<a class="saltar" href="#contenido">Saltar al contenido</a>
+<header class="barra">
+<button class="boton-barra menu-boton" type="button" aria-controls="menu" aria-expanded="false">Menú</button>
+<a class="marca" href="../index.html">Guía de <span>prácticas</span></a>
+<button class="boton-barra tema-boton" type="button" aria-label="Cambiar entre tema claro y oscuro">Tema</button>
+</header>
+<nav id="menu" class="menu" aria-label="Contenido de la guía"></nav>
+<main id="contenido" class="pagina">
+<p class="migas">SQL y PostgreSQL · 7 de 7 · Proyecto</p>
+<h1>Proyecto 1: análisis de ventas en SQL</h1>
+<p class="bajada">Un encargo como los de una práctica: la gerencia necesita un diagnóstico y tú tienes la base de datos. El resultado va a tu GitHub como primer proyecto del portafolio.</p>
+
+<div class="ficha">
+<div><strong>Tiempo</strong>10 a 12 horas, repartidas en una semana</div>
+<div><strong>Necesitas</strong>Todo el módulo de SQL y <a href="../inicio/git-y-github.html">Git básico</a></div>
+<div><strong>Demuestra</strong>SQL intermedio, análisis de negocio y comunicar hallazgos</div>
+</div>
+<nav class="indice-pagina" aria-label="En esta página"></nav>
+
+<h2 id="encargo">El encargo</h2>
+<div class="ejercicio">
+<p><strong>De:</strong> Gerencia Comercial, Comercial Copihue<br><strong>Para:</strong> practicante de Control de Gestión</p>
+<p>Hola, en la reunión de planificación de diciembre tenemos que mostrar cómo nos fue en 2026. Necesito saber si estamos creciendo y por qué, qué sucursales y productos nos preocupan, cómo se comportan los clientes y qué ajustes operativos deberíamos hacer. Usa los datos hasta noviembre. Con tu informe decidimos metas y promociones para 2027.</p>
+</div>
+<p>Fíjate en lo que pide de verdad: no 14 consultas, sino <strong>respuestas con números y una recomendación</strong>. Las consultas son la herramienta; el entregable es el informe.</p>
+<aside class="clave"><strong>Regla del negocio</strong>Venta = <code>monto</code> de pedidos <code>'Entregado'</code>. Como 2026 llega hasta noviembre, cualquier comparación entre años se hace de enero a noviembre.</aside>
+
+<h2 id="preparar">Preparar el proyecto</h2>
+<ol class="pasos">
+<li>Crea la carpeta y el repositorio:
+<pre><code class="language-bash">mkdir -p ~/Proyectos/analisis-ventas-sql/consultas
+cd ~/Proyectos/analisis-ventas-sql
+git init</code></pre></li>
+<li>Escribe tus consultas en archivos <code>.sql</code> dentro de <code>consultas/</code>, uno por tema: <code>01_panorama.sql</code>, <code>02_sucursales.sql</code>, <code>03_productos.sql</code>, <code>04_clientes.sql</code>, <code>05_operacion.sql</code>. Pon un comentario con la pregunta antes de cada consulta.</li>
+<li>Ejecuta cada archivo en DBeaver (abre el archivo y <kbd>Alt</kbd>+<kbd>X</kbd> corre el script completo) o en la terminal:
+<pre><code class="language-bash">cd ~/Proyectos/guia-practicas
+docker compose exec -T db psql -U postgres -d tienda &lt; ~/Proyectos/analisis-ventas-sql/consultas/01_panorama.sql</code></pre></li>
+<li>Haz un commit cada vez que termines un bloque de preguntas. Un historial con pasos pequeños también cuenta en tu portafolio.</li>
+</ol>
+
+<h2 id="preguntas">Las preguntas</h2>
+<p>Cada pregunta trae una pista y un <strong>número de control</strong>: un dato que tu consulta debe reproducir para saber que vas bien. Si no te calza, revisa el filtro de estado, el rango de fechas y si contaste pedidos o líneas.</p>
+
+<h3>A. Panorama general</h3>
+<div class="ejercicio">
+<p><span class="num-ej">P1.</span> Para enero a noviembre de 2025 y de 2026: venta, cantidad de pedidos, ticket promedio y margen porcentual. ¿Cuánto creció la venta?</p>
+<details class="pista"><summary>Pista</summary><p>Una sola consulta agrupada por año, filtrando <code>extract(month FROM fecha) &lt;= 11</code>. El ticket es venta dividida por pedidos <em>distintos</em>.</p></details>
+<p class="chico"><strong>Control:</strong> venta 2026 de $714.973.608, ticket de $69.869 y crecimiento de 14,4%.</p>
+</div>
+<div class="ejercicio">
+<p><span class="num-ej">P2.</span> Compara cada mes de 2026 con el mismo mes de 2025. ¿Qué mes creció más y cuál menos?</p>
+<details class="pista"><summary>Pista</summary><p>Agrupa por número de mes y usa <code>FILTER</code> para las dos columnas de año, o <code>lag(venta, 12)</code> como en la página 5.</p></details>
+<p class="chico"><strong>Control:</strong> agosto creció 28,8% y marzo solo 1,0%.</p>
+</div>
+<div class="ejercicio">
+<p><span class="num-ej">P3.</span> ¿Qué porcentaje de la venta de cada mes de 2026 fue online? ¿Va en aumento?</p>
+<p class="chico"><strong>Control:</strong> entre 20,4% (enero) y 29,8% (septiembre). Para comparar, en todo 2025 fue 21,5%.</p>
+</div>
+
+<h3>B. Sucursales</h3>
+<div class="ejercicio">
+<p><span class="num-ej">P4.</span> Ranking de sucursales por venta en 2026 con su crecimiento contra 2025. ¿Cuáles caen?</p>
+<details class="pista"><summary>Pista</summary><p><code>rank() OVER (ORDER BY venta_2026 DESC)</code> sobre una CTE con las ventas de cada año. Puerto Montt no tiene 2025, así que su crecimiento queda NULL: explícalo en el informe.</p></details>
+<p class="chico"><strong>Control:</strong> la tienda online lidera con $176.963.204 (+35,6%). Caen Santiago Centro (−1,0%), Puente Alto (−7,1%) y Antofagasta (−7,1%).</p>
+</div>
+<div class="ejercicio">
+<p><span class="num-ej">P5.</span> Cumplimiento de metas acumulado de enero a noviembre de 2026 por sucursal.</p>
+<details class="pista"><summary>Pista</summary><p>Agrega la venta por sucursal y mes en una CTE y recién después únela con <code>metas</code>. Si unes primero, la meta se multiplica (página 4).</p></details>
+<p class="chico"><strong>Control:</strong> seis sucursales bajo la meta. Puerto Montt llega a 34,8% y Temuco es la mejor con 109,9%.</p>
+</div>
+<div class="ejercicio">
+<p><span class="num-ej">P6.</span> Investiga Antofagasta. Primero mira su venta mensual de 2025 y 2026 para ver desde cuándo cae. Después, en ese periodo, compara pedidos y ticket promedio entre ambos años. ¿Cae porque llega menos gente o porque cada persona gasta menos?</p>
+<details class="pista"><summary>Pista</summary><p>Venta = pedidos × ticket promedio. Si los pedidos bajan y el ticket se mantiene o sube, el problema es de tráfico (competencia, ubicación, horarios), no de precios.</p></details>
+<p class="chico"><strong>Control:</strong> la caída empieza en marzo. De marzo a noviembre los pedidos bajan de 633 a 512 y el ticket sube de $68.720 a $72.744.</p>
+</div>
+
+<h3>C. Productos</h3>
+<div class="ejercicio">
+<p><span class="num-ej">P7.</span> Los 10 productos con más venta en 2026, con su margen en pesos y en porcentaje.</p>
+<p class="chico"><strong>Control:</strong> el primero es la Sierra circular 1400W, con $44.800.599.</p>
+</div>
+<div class="ejercicio">
+<p><span class="num-ej">P8.</span> ¿Hay líneas vendidas bajo el costo? ¿Cuántas, cuánto se perdió y en qué fechas se concentran?</p>
+<details class="pista"><summary>Pista</summary><p>Filtra <code>monto &lt; costo</code> y agrupa por fecha. Mira qué tienen en común las fechas con más pérdida.</p></details>
+<p class="chico"><strong>Control:</strong> el peor día es el 2 de junio de 2025, con $22.716 de pérdida en 9 líneas. Casi todo se concentra en los eventos de descuento de junio y en Black Friday.</p>
+</div>
+<div class="ejercicio">
+<p><span class="num-ej">P9.</span> Muestra la estacionalidad de la subcategoría Climatización: unidades vendidas por mes de calefacción y de ventilación.</p>
+<p class="chico"><strong>Control:</strong> la calefacción tiene su máximo en junio (342 unidades en los dos años). La ventilación se vende sobre todo de noviembre a enero.</p>
+</div>
+
+<h3>D. Clientes</h3>
+<div class="ejercicio">
+<p><span class="num-ej">P10.</span> Compara empresas y personas en 2026: clientes, venta, ticket promedio y pedidos por cliente.</p>
+<p class="chico"><strong>Control:</strong> 260 empresas compraron $322.705.144 (45% de la venta) con un ticket de $130.491.</p>
+</div>
+<div class="ejercicio">
+<p><span class="num-ej">P11.</span> ¿Cuántos clientes compraron en 2025 y no volvieron en 2026? ¿Cuánto nos compraban?</p>
+<p class="chico"><strong>Control:</strong> 267 clientes, que en 2025 compraron $28.222.757.</p>
+</div>
+<div class="ejercicio">
+<p><span class="num-ej">P12.</span> ¿Qué porcentaje de los clientes hace el 80% de la venta de 2026?</p>
+<details class="pista"><summary>Pista</summary><p>Ordena a los clientes de mayor a menor venta, calcula el porcentaje acumulado con <code>sum(venta) OVER (ORDER BY venta DESC ROWS UNBOUNDED PRECEDING) / sum(venta) OVER ()</code> y busca el primer puesto que llega a 0,8. Es el análisis de Pareto, la regla del 80/20.</p></details>
+<p class="chico"><strong>Control:</strong> 809 de 2.331 clientes, es decir, el 34,7%.</p>
+</div>
+
+<h3>E. Operación</h3>
+<div class="ejercicio">
+<p><span class="num-ej">P13.</span> Porcentaje de pedidos cancelados y devueltos por canal en 2026.</p>
+<p class="chico"><strong>Control:</strong> la web cancela 6,1% y la tienda física 3,1%.</p>
+</div>
+<div class="ejercicio">
+<p><span class="num-ej">P14.</span> En las tiendas físicas, ¿cuántos pedidos llegan en promedio cada día de la semana? Sirve para planificar turnos.</p>
+<details class="pista"><summary>Pista</summary><p>Primero cuenta pedidos por fecha y después promedia por día de la semana. Si promedias directo sobre los pedidos obtienes otra cosa.</p></details>
+<p class="chico"><strong>Control:</strong> el sábado llegan 34,4 pedidos por día en promedio y el lunes 20,1.</p>
+</div>
+
+<h2 id="informe">El informe: README.md</h2>
+<p>El README es lo primero que ve quien abre tu repositorio, incluida una persona de selección. Escríbelo para alguien que no sabe SQL. Esta estructura funciona:</p>
+<pre><code class="language-plaintext"># Diagnóstico comercial 2026 · Comercial Copihue
+
+Análisis en SQL (PostgreSQL) de las ventas de enero de 2025 a noviembre de 2026
+de una cadena ficticia de tiendas de hogar, para preparar la planificación de 2027.
+
+## Resultados principales
+1. La venta creció 14,4% (enero a noviembre), impulsada por el canal online (+35,6%).
+2. Tres tiendas físicas venden menos que en 2025. En Antofagasta llegan 19% menos
+   pedidos desde marzo, aunque cada pedido es más grande: es un problema de tráfico.
+3. Los eventos de descuento generan ventas con pérdida en productos de bajo margen.
+4. (...)
+
+## Recomendaciones
+- Revisar qué cambió en Antofagasta en marzo (competencia, acceso, horarios).
+- Excluir de los descuentos de 30% los productos con margen menor al 30%.
+- (...)
+
+## Cómo reproducirlo
+1. Levantar PostgreSQL y cargar los datos (instrucciones de la guía).
+2. Ejecutar los archivos de consultas/ en orden.
+
+## Limitaciones
+- El costo de cada producto es el actual; el margen de 2025 puede estar subestimado.
+- Los datos llegan al 30 de noviembre de 2026.
+
+## Herramientas
+PostgreSQL 18, DBeaver, Git.</code></pre>
+<aside class="ojo"><strong>Mira la limitación del costo</strong>El margen de 2025 (33,7%) sale menor que el de 2026 (37,1%), pero en parte es un efecto de los datos: la tabla de productos solo tiene el costo actual, y en 2025 los precios eran más bajos. Detectar y decir algo así muestra criterio. Es justamente lo que se espera que pregunte un practicante antes de presentar un número.</aside>
+
+<h2 id="calidad">Revisión antes de publicar</h2>
+<ul class="lista-check">
+<li><input type="checkbox" id="p1-c1" data-check="p1-c1"><label for="p1-c1">Cada consulta tiene un comentario con la pregunta que responde.</label></li>
+<li><input type="checkbox" id="p1-c2" data-check="p1-c2"><label for="p1-c2">Todas las consultas corren sin errores en una base recién cargada.</label></li>
+<li><input type="checkbox" id="p1-c3" data-check="p1-c3"><label for="p1-c3">Los 14 números de control coinciden.</label></li>
+<li><input type="checkbox" id="p1-c4" data-check="p1-c4"><label for="p1-c4">El README parte por las conclusiones, con números, y termina con limitaciones.</label></li>
+<li><input type="checkbox" id="p1-c5" data-check="p1-c5"><label for="p1-c5">Hay al menos tres recomendaciones concretas.</label></li>
+<li><input type="checkbox" id="p1-c6" data-check="p1-c6"><label for="p1-c6">El repositorio está publicado en GitHub y fijado en tu perfil.</label></li>
+</ul>
+
+<h2 id="entrevista">Cómo contarlo en una entrevista</h2>
+<p>Ten preparada una versión de un minuto:</p>
+<blockquote class="nota"><p>"Hice un diagnóstico comercial de una cadena de tiendas con datos de dos años en PostgreSQL. Usé CTE y funciones de ventana para comparar periodos, rankear sucursales y medir la concentración de clientes. Encontré que el crecimiento venía casi todo del canal online y que la caída de una tienda era de tráfico y no de precios, porque sus pedidos bajaron 19% pero el ticket subió. También detecté que los descuentos de los eventos generaban ventas con pérdida, y propuse excluir de esas promociones los productos de bajo margen."</p></blockquote>
+<p>Fíjate en la estructura: contexto, qué hiciste con qué herramientas, qué encontraste y qué propusiste. Si te preguntan algo técnico, ten a mano la consulta del Pareto (P12): es la más interesante.</p>
+
+<h2 id="mas">Para subir el nivel</h2>
+<ul>
+<li>Exporta los resultados de P2 y P4 a CSV y haz un gráfico en Excel o Python. Inclúyelos en el README.</li>
+<li>Crea vistas con los resultados más usados (como en la página 6) para que alguien los conecte a Power BI.</li>
+<li>Agrega una pregunta propia que la gerencia no pidió pero le serviría.</li>
+</ul>
+<p>La solución de referencia completa está en <a href="https://github.com/Gabobriel7/guia-practicas/blob/main/soluciones/proyecto-1-consultas.sql"><code>soluciones/proyecto-1-consultas.sql</code></a>. Úsala para comparar <em>después</em> de terminar: hay muchas formas correctas de escribir cada consulta.</p>
+
+<div class="fin-pagina"><button class="marcar" type="button">Marcar como terminada</button></div>
+<nav class="anterior-siguiente" aria-label="Páginas anterior y siguiente"></nav>
+</main>
+<footer class="pie">Guía de estudio para prácticas de informática · Los datos de práctica son ficticios.</footer>
+</body>
+</html>

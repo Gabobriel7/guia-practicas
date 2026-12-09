@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="es" data-raiz="..">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Subconsultas, CTE y funciones de ventana · Guía de prácticas</title>
+<meta name="description" content="Subconsultas, WITH (CTE), WITH RECURSIVE y funciones de ventana: ROW_NUMBER, RANK, LAG, acumulados, promedios móviles, top N por grupo y crecimiento año contra año.">
+<link rel="icon" href="../assets/icono.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/estilo.css">
+<script>try{var t=JSON.parse(localStorage.getItem("guia-practicas:tema"));if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" defer></script>
+<script src="../assets/paginas.js" defer></script>
+<script src="../assets/guia.js" defer></script>
+</head>
+<body>
+<a class="saltar" href="#contenido">Saltar al contenido</a>
+<header class="barra">
+<button class="boton-barra menu-boton" type="button" aria-controls="menu" aria-expanded="false">Menú</button>
+<a class="marca" href="../index.html">Guía de <span>prácticas</span></a>
+<button class="boton-barra tema-boton" type="button" aria-label="Cambiar entre tema claro y oscuro">Tema</button>
+</header>
+<nav id="menu" class="menu" aria-label="Contenido de la guía"></nav>
+<main id="contenido" class="pagina">
+<p class="migas">SQL y PostgreSQL · 5 de 7</p>
+<h1>Subconsultas, CTE y funciones de ventana</h1>
+<p class="bajada">Las herramientas para preguntas de dos pasos: "los 3 productos más vendidos de cada categoría" o "cuánto creció cada mes respecto del año anterior". Es lo que separa un SQL básico de uno que impresiona en una entrevista.</p>
+
+<div class="ficha">
+<div><strong>Tiempo</strong>6 horas</div>
+<div><strong>Necesitas</strong>Haber hecho <a href="4-joins.html">JOIN</a></div>
+<div><strong>Al terminar sabrás</strong>Rankings, acumulados, comparaciones entre periodos y consultas en etapas</div>
+</div>
+<nav class="indice-pagina" aria-label="En esta página"></nav>
+
+<h2 id="subconsultas">Subconsultas</h2>
+<p>Una subconsulta es un <code>SELECT</code> dentro de otro, entre paréntesis. Sirve cuando para responder necesitas primero calcular algo. Hay tres lugares típicos donde ponerla.</p>
+<h3>En el WHERE, comparando con un valor</h3>
+<p>Productos más caros que el promedio: primero hay que saber cuál es el promedio.</p>
+<pre><code class="language-sql" data-ejecutar="filas=5">SELECT nombre, precio_lista
+FROM productos
+WHERE precio_lista &gt; (SELECT avg(precio_lista) FROM productos)
+ORDER BY precio_lista DESC
+LIMIT 5;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>nombre</th><th class=num>precio_lista</th></tr></thead><tbody><tr><td>Termo eléctrico 80 L</td><td class=num>159990</td></tr><tr><td>Aspiradora robot</td><td class=num>149990</td></tr><tr><td>Cortacésped eléctrico 1600W</td><td class=num>119990</td></tr><tr><td>Rotomartillo SDS 800W</td><td class=num>99990</td></tr><tr><td>Estufa a gas licuado</td><td class=num>99990</td></tr></tbody></table></div><p class="pie-resultado">5 filas.</p></div><!--/resultado-->
+<h3>En el WHERE, con IN o EXISTS</h3>
+<pre><code class="language-sql" data-ejecutar>SELECT count(*) AS clientes_que_compraron_en_el_evento
+FROM clientes
+WHERE cliente_id IN (
+    SELECT cliente_id
+    FROM pedidos
+    WHERE fecha BETWEEN '2026-06-01' AND '2026-06-03'
+);</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>clientes_que_compraron_en_el_evento</th></tr></thead><tbody><tr><td class=num>149</td></tr></tbody></table></div><p class="pie-resultado">1 fila.</p></div><!--/resultado-->
+<h3>Correlacionada: se recalcula para cada fila</h3>
+<p>Productos más caros que el promedio <em>de su propia categoría</em>. La subconsulta usa <code>p.categoria</code> de la consulta de afuera, así que se evalúa una vez por cada producto.</p>
+<pre><code class="language-sql" data-ejecutar="filas=8">SELECT p.nombre, p.categoria, p.precio_lista
+FROM productos p
+WHERE p.precio_lista &gt; (
+    SELECT avg(p2.precio_lista)
+    FROM productos p2
+    WHERE p2.categoria = p.categoria
+)
+ORDER BY p.categoria, p.precio_lista DESC
+LIMIT 8;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>nombre</th><th>categoria</th><th class=num>precio_lista</th></tr></thead><tbody><tr><td>Ventilador de techo con luz LED</td><td>Electricidad</td><td class=num>69990</td></tr><tr><td>Cable eléctrico 2,5 mm rollo 100 m</td><td>Electricidad</td><td class=num>54990</td></tr><tr><td>Cable eléctrico 1,5 mm rollo 100 m</td><td>Electricidad</td><td class=num>36990</td></tr><tr><td>Diferencial 25A</td><td>Electricidad</td><td class=num>24990</td></tr><tr><td>Panel LED 60x60</td><td>Electricidad</td><td class=num>19990</td></tr><tr><td>Aspiradora robot</td><td>Electrohogar</td><td class=num>149990</td></tr><tr><td>Estufa a gas licuado</td><td>Electrohogar</td><td class=num>99990</td></tr><tr><td>Hidrolavadora 1400W</td><td>Electrohogar</td><td class=num>89990</td></tr></tbody></table></div><p class="pie-resultado">8 filas.</p></div><!--/resultado-->
+<h3>En el FROM: resumir en dos etapas</h3>
+<p>El ticket promedio se calcula sobre el total de cada pedido. Primero sumas cada pedido (subconsulta) y después promedias esos totales:</p>
+<pre><code class="language-sql" data-ejecutar>SELECT canal,
+       round(avg(total)) AS ticket_promedio,
+       round(max(total)) AS ticket_maximo
+FROM (
+    SELECT pedido_id, canal, sum(monto) AS total
+    FROM ventas_detalle
+    WHERE estado = 'Entregado'
+      AND fecha &gt;= '2026-01-01'
+    GROUP BY pedido_id, canal
+) AS por_pedido
+GROUP BY canal
+ORDER BY canal;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>canal</th><th class=num>ticket_promedio</th><th class=num>ticket_maximo</th></tr></thead><tbody><tr><td>App</td><td class=num>72321</td><td class=num>418411</td></tr><tr><td>Tienda</td><td class=num>69853</td><td class=num>583357</td></tr><tr><td>Web</td><td class=num>67618</td><td class=num>400207</td></tr></tbody></table></div><p class="pie-resultado">3 filas.</p></div><!--/resultado-->
+
+<h2 id="cte">WITH: consultas por etapas (CTE)</h2>
+<p>Las subconsultas anidadas se vuelven ilegibles rápido. <code>WITH</code> (una CTE, <em>common table expression</em>) le pone nombre a cada etapa y las ordena de arriba hacia abajo, como pasos de una receta. Es lo que vas a escribir en el trabajo real.</p>
+<pre><code class="language-sql" data-ejecutar>WITH por_pedido AS (
+    SELECT pedido_id, canal, sum(monto) AS total
+    FROM ventas_detalle
+    WHERE estado = 'Entregado'
+      AND fecha &gt;= '2026-01-01'
+    GROUP BY pedido_id, canal
+)
+SELECT canal,
+       round(avg(total))                                         AS ticket_promedio,
+       round(percentile_cont(0.5) WITHIN GROUP (ORDER BY total)) AS ticket_mediano
+FROM por_pedido
+GROUP BY canal
+ORDER BY canal;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>canal</th><th class=num>ticket_promedio</th><th class=num>ticket_mediano</th></tr></thead><tbody><tr><td>App</td><td class=num>72321</td><td class=num>50466</td></tr><tr><td>Tienda</td><td class=num>69853</td><td class=num>49713</td></tr><tr><td>Web</td><td class=num>67618</td><td class=num>49022</td></tr></tbody></table></div><p class="pie-resultado">3 filas.</p></div><!--/resultado-->
+<p>La mediana es bastante menor que el promedio: unos pocos pedidos muy grandes tiran el promedio hacia arriba. Cuando los datos son así, la mediana describe mejor "la compra típica". Lo repasas en <a href="../python/3-estadistica-y-graficos.html">Estadística y gráficos</a>.</p>
+<h3>Crecimiento en una sola consulta</h3>
+<p>El ejercicio 8 de "Agrupar" quedaba incompleto porque calcular el crecimiento obligaba a repetir expresiones. Con una CTE se calcula cada año una vez y después se opera con los nombres:</p>
+<pre><code class="language-sql" data-ejecutar>WITH por_anio AS (
+    SELECT categoria,
+           sum(monto) FILTER (WHERE fecha &lt; '2025-12-01')  AS v2025,
+           sum(monto) FILTER (WHERE fecha &gt;= '2026-01-01') AS v2026
+    FROM ventas_detalle
+    WHERE estado = 'Entregado'
+    GROUP BY categoria
+)
+SELECT categoria,
+       round(v2025) AS ene_nov_2025,
+       round(v2026) AS ene_nov_2026,
+       round(100 * (v2026 - v2025) / v2025, 1) AS crecimiento_pct
+FROM por_anio
+ORDER BY crecimiento_pct DESC;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>categoria</th><th class=num>ene_nov_2025</th><th class=num>ene_nov_2026</th><th class=num>crecimiento_pct</th></tr></thead><tbody><tr><td>Pinturas</td><td class=num>61208311</td><td class=num>77007080</td><td class=num>25.8</td></tr><tr><td>Hogar</td><td class=num>44814568</td><td class=num>55680526</td><td class=num>24.2</td></tr><tr><td>Gasfitería</td><td class=num>53575125</td><td class=num>62939940</td><td class=num>17.5</td></tr><tr><td>Electricidad</td><td class=num>117292099</td><td class=num>136703515</td><td class=num>16.5</td></tr><tr><td>Jardín</td><td class=num>58057286</td><td class=num>67490979</td><td class=num>16.2</td></tr><tr><td>Herramientas</td><td class=num>151334181</td><td class=num>167538391</td><td class=num>10.7</td></tr><tr><td>Electrohogar</td><td class=num>138796944</td><td class=num>147613178</td><td class=num>6.4</td></tr></tbody></table></div><p class="pie-resultado">7 filas.</p></div><!--/resultado-->
+<h3>Agregar primero, unir después</h3>
+<p>Esta es la solución al error de la meta inflada de la página anterior: resumir la venta por sucursal y mes en una CTE, y recién ahí unirla con las metas, que tienen una fila por sucursal y mes.</p>
+<pre><code class="language-sql" data-ejecutar>WITH venta_mes AS (
+    SELECT sucursal_id,
+           date_trunc('month', fecha)::date AS mes,
+           sum(monto)                       AS venta
+    FROM ventas_detalle
+    WHERE estado = 'Entregado'
+      AND fecha &gt;= '2026-01-01'
+    GROUP BY sucursal_id, mes
+)
+SELECT s.nombre,
+       sum(m.meta_venta)                                   AS meta_ene_nov,
+       round(sum(vm.venta))                                AS venta_ene_nov,
+       round(100 * sum(vm.venta) / sum(m.meta_venta), 1)   AS cumplimiento_pct
+FROM metas m
+JOIN venta_mes  vm ON vm.sucursal_id = m.sucursal_id AND vm.mes = m.mes
+JOIN sucursales s  ON s.sucursal_id  = m.sucursal_id
+GROUP BY s.nombre
+ORDER BY cumplimiento_pct DESC;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>nombre</th><th class=num>meta_ene_nov</th><th class=num>venta_ene_nov</th><th class=num>cumplimiento_pct</th></tr></thead><tbody><tr><td>Copihue Temuco</td><td class=num>46100000</td><td class=num>50679309</td><td class=num>109.9</td></tr><tr><td>Copihue Online</td><td class=num>163300000</td><td class=num>176963204</td><td class=num>108.4</td></tr><tr><td>Copihue Viña del Mar</td><td class=num>72800000</td><td class=num>73939348</td><td class=num>101.6</td></tr><tr><td>Copihue Concepción</td><td class=num>60100000</td><td class=num>60810291</td><td class=num>101.2</td></tr><tr><td>Copihue Maipú</td><td class=num>76700000</td><td class=num>74709673</td><td class=num>97.4</td></tr><tr><td>Copihue La Serena</td><td class=num>48700000</td><td class=num>45848758</td><td class=num>94.1</td></tr><tr><td>Copihue Santiago Centro</td><td class=num>98100000</td><td class=num>89992567</td><td class=num>91.7</td></tr><tr><td>Copihue Puente Alto</td><td class=num>76800000</td><td class=num>66032979</td><td class=num>86.0</td></tr><tr><td>Copihue Antofagasta</td><td class=num>54800000</td><td class=num>47085058</td><td class=num>85.9</td></tr><tr><td>Copihue Puerto Montt</td><td class=num>83000000</td><td class=num>28912423</td><td class=num>34.8</td></tr></tbody></table></div><p class="pie-resultado">10 filas.</p></div><!--/resultado-->
+<p>Ahora sí: cada meta se suma una vez. Seis sucursales quedan bajo su meta acumulada. Puerto Montt, que recién abrió, apenas llega al 34,8%, y Antofagasta y Puente Alto rondan el 86%. Ese es el tipo de conclusión que se pone al principio de un informe.</p>
+
+<h2 id="ventanas">Funciones de ventana</h2>
+<p>Una agregación con <code>GROUP BY</code> junta muchas filas en una. Una <strong>función de ventana</strong> calcula sobre un grupo de filas, pero <em>sin juntarlas</em>: cada fila queda en el resultado con su cálculo al lado. Se reconocen por <code>OVER (...)</code>.</p>
+<ul>
+<li><code>OVER ()</code> vacío: la ventana es todo el resultado.</li>
+<li><code>PARTITION BY x</code>: una ventana por cada valor de x, como un GROUP BY que no junta filas.</li>
+<li><code>ORDER BY y</code>: ordena dentro de la ventana; necesario para rankings, acumulados y "la fila anterior".</li>
+</ul>
+<h3>Porcentaje del total</h3>
+<pre><code class="language-sql" data-ejecutar>WITH por_categoria AS (
+    SELECT categoria, sum(monto) AS venta
+    FROM ventas_detalle
+    WHERE estado = 'Entregado'
+      AND fecha &gt;= '2026-01-01'
+    GROUP BY categoria
+)
+SELECT categoria,
+       round(venta)                                  AS venta,
+       round(100 * venta / sum(venta) OVER (), 1)    AS participacion_pct
+FROM por_categoria
+ORDER BY venta DESC;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>categoria</th><th class=num>venta</th><th class=num>participacion_pct</th></tr></thead><tbody><tr><td>Herramientas</td><td class=num>167538391</td><td class=num>23.4</td></tr><tr><td>Electrohogar</td><td class=num>147613178</td><td class=num>20.6</td></tr><tr><td>Electricidad</td><td class=num>136703515</td><td class=num>19.1</td></tr><tr><td>Pinturas</td><td class=num>77007080</td><td class=num>10.8</td></tr><tr><td>Jardín</td><td class=num>67490979</td><td class=num>9.4</td></tr><tr><td>Gasfitería</td><td class=num>62939940</td><td class=num>8.8</td></tr><tr><td>Hogar</td><td class=num>55680526</td><td class=num>7.8</td></tr></tbody></table></div><p class="pie-resultado">7 filas.</p></div><!--/resultado-->
+<h3>Rankings: ROW_NUMBER, RANK y DENSE_RANK</h3>
+<p>Los tres numeran filas según un orden. La diferencia está en los empates: en Hogar hay dos productos de $29.990 y dos de $19.990.</p>
+<pre><code class="language-sql" data-ejecutar="filas=12">SELECT nombre,
+       precio_lista,
+       row_number() OVER (ORDER BY precio_lista DESC) AS row_number,
+       rank()       OVER (ORDER BY precio_lista DESC) AS rank,
+       dense_rank() OVER (ORDER BY precio_lista DESC) AS dense_rank
+FROM productos
+WHERE categoria = 'Hogar'
+ORDER BY precio_lista DESC;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>nombre</th><th class=num>precio_lista</th><th class=num>row_number</th><th class=num>rank</th><th class=num>dense_rank</th></tr></thead><tbody><tr><td>Alfombra 120x170</td><td class=num>34990</td><td class=num>1</td><td class=num>1</td><td class=num>1</td></tr><tr><td>Espejo de pared 50x70</td><td class=num>29990</td><td class=num>2</td><td class=num>2</td><td class=num>2</td></tr><tr><td>Botiquín con espejo</td><td class=num>29990</td><td class=num>3</td><td class=num>2</td><td class=num>2</td></tr><tr><td>Perchero de pie</td><td class=num>24990</td><td class=num>4</td><td class=num>4</td><td class=num>3</td></tr><tr><td>Cortina blackout 140x220</td><td class=num>19990</td><td class=num>5</td><td class=num>5</td><td class=num>4</td></tr><tr><td>Zapatera 4 niveles</td><td class=num>19990</td><td class=num>6</td><td class=num>5</td><td class=num>4</td></tr><tr><td>Set accesorios de baño 4 piezas</td><td class=num>14990</td><td class=num>7</td><td class=num>7</td><td class=num>5</td></tr><tr><td>Repisa flotante 60 cm</td><td class=num>12990</td><td class=num>8</td><td class=num>8</td><td class=num>6</td></tr><tr><td>Caja organizadora 40 L</td><td class=num>8990</td><td class=num>9</td><td class=num>9</td><td class=num>7</td></tr><tr><td>Cortina de baño</td><td class=num>7990</td><td class=num>10</td><td class=num>10</td><td class=num>8</td></tr><tr><td>Cojín decorativo</td><td class=num>6990</td><td class=num>11</td><td class=num>11</td><td class=num>9</td></tr><tr><td>Alfombra de baño</td><td class=num>5990</td><td class=num>12</td><td class=num>12</td><td class=num>10</td></tr></tbody></table></div><p class="pie-resultado">12 filas.</p></div><!--/resultado-->
+<ul>
+<li><code>row_number</code> nunca repite: desempata de forma arbitraria.</li>
+<li><code>rank</code> repite en los empates y después salta (1, 2, 2, 4).</li>
+<li><code>dense_rank</code> repite y no salta (1, 2, 2, 3).</li>
+</ul>
+<h3>El clásico: top N por grupo</h3>
+<p>"Los 3 productos más vendidos de cada categoría" es probablemente la pregunta de SQL más repetida en entrevistas. Se resuelve en tres etapas: calcular la venta por producto, numerar dentro de cada categoría y quedarse con los primeros.</p>
+<pre><code class="language-sql" data-ejecutar="filas=21">WITH venta_producto AS (
+    SELECT categoria, producto, sum(monto) AS venta
+    FROM ventas_detalle
+    WHERE estado = 'Entregado'
+      AND fecha &gt;= '2026-01-01'
+    GROUP BY categoria, producto
+),
+ranking AS (
+    SELECT categoria, producto, venta,
+           row_number() OVER (PARTITION BY categoria ORDER BY venta DESC) AS puesto
+    FROM venta_producto
+)
+SELECT categoria, puesto, producto, round(venta) AS venta
+FROM ranking
+WHERE puesto &lt;= 3
+ORDER BY categoria, puesto;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>categoria</th><th class=num>puesto</th><th>producto</th><th class=num>venta</th></tr></thead><tbody><tr><td>Electricidad</td><td class=num>1</td><td>Diferencial 25A</td><td class=num>30531533</td></tr><tr><td>Electricidad</td><td class=num>2</td><td>Enchufe con USB</td><td class=num>21916721</td></tr><tr><td>Electricidad</td><td class=num>3</td><td>Cable eléctrico 1,5 mm rollo 100 m</td><td class=num>15480315</td></tr><tr><td>Electrohogar</td><td class=num>1</td><td>Estufa a parafina</td><td class=num>19662815</td></tr><tr><td>Electrohogar</td><td class=num>2</td><td>Aspiradora 1200W</td><td class=num>15410074</td></tr><tr><td>Electrohogar</td><td class=num>3</td><td>Hidrolavadora 1400W</td><td class=num>13341018</td></tr><tr><td>Gasfitería</td><td class=num>1</td><td>Monomando cocina</td><td class=num>17823543</td></tr><tr><td>Gasfitería</td><td class=num>2</td><td>Set de ducha con barra</td><td class=num>13341687</td></tr><tr><td>Gasfitería</td><td class=num>3</td><td>Ducha teléfono</td><td class=num>9154053</td></tr><tr><td>Herramientas</td><td class=num>1</td><td>Sierra circular 1400W</td><td class=num>44800599</td></tr><tr><td>Herramientas</td><td class=num>2</td><td>Rotomartillo SDS 800W</td><td class=num>26022398</td></tr><tr><td>Herramientas</td><td class=num>3</td><td>Martillo carpintero 16 oz</td><td class=num>15095559</td></tr><tr><td>Hogar</td><td class=num>1</td><td>Espejo de pared 50x70</td><td class=num>10749916</td></tr><tr><td>Hogar</td><td class=num>2</td><td>Set accesorios de baño 4 piezas</td><td class=num>7353345</td></tr><tr><td>Hogar</td><td class=num>3</td><td>Cortina blackout 140x220</td><td class=num>5432283</td></tr><tr><td>Jardín</td><td class=num>1</td><td>Desmalezadora eléctrica 500W</td><td class=num>29786542</td></tr><tr><td>Jardín</td><td class=num>2</td><td>Cortacésped eléctrico 1600W</td><td class=num>10349138</td></tr><tr><td>Jardín</td><td class=num>3</td><td>Pala punta huevo</td><td class=num>5837057</td></tr><tr><td>Pinturas</td><td class=num>1</td><td>Pintura fachada 1 gal</td><td class=num>10963115</td></tr><tr><td>Pinturas</td><td class=num>2</td><td>Esmalte al agua satinado 1 gal</td><td class=num>9535103</td></tr><tr><td>Pinturas</td><td class=num>3</td><td>Barniz marino 1/4 gal</td><td class=num>9532712</td></tr></tbody></table></div><p class="pie-resultado">21 filas.</p></div><!--/resultado-->
+<p>¿Por qué no filtrar <code>WHERE row_number() ... &lt;= 3</code> directo? Porque las funciones de ventana se calculan en el paso del <code>SELECT</code>, después del <code>WHERE</code>. Por eso se necesita la etapa intermedia.</p>
+<h3>Acumulados</h3>
+<p>Con <code>ORDER BY</code> dentro del <code>OVER</code>, <code>sum</code> suma desde la primera fila hasta la actual:</p>
+<pre><code class="language-sql" data-ejecutar="filas=11">WITH mensual AS (
+    SELECT date_trunc('month', fecha)::date AS mes, sum(monto) AS venta
+    FROM ventas_detalle
+    WHERE estado = 'Entregado'
+      AND fecha &gt;= '2026-01-01'
+    GROUP BY mes
+)
+SELECT mes,
+       round(venta)                          AS venta,
+       round(sum(venta) OVER (ORDER BY mes)) AS acumulado
+FROM mensual
+ORDER BY mes;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>mes</th><th class=num>venta</th><th class=num>acumulado</th></tr></thead><tbody><tr><td>2026-01-01</td><td class=num>54865272</td><td class=num>54865272</td></tr><tr><td>2026-02-01</td><td class=num>46694224</td><td class=num>101559496</td></tr><tr><td>2026-03-01</td><td class=num>53755875</td><td class=num>155315370</td></tr><tr><td>2026-04-01</td><td class=num>59051202</td><td class=num>214366572</td></tr><tr><td>2026-05-01</td><td class=num>68675547</td><td class=num>283042118</td></tr><tr><td>2026-06-01</td><td class=num>76826519</td><td class=num>359868637</td></tr><tr><td>2026-07-01</td><td class=num>66816474</td><td class=num>426685111</td></tr><tr><td>2026-08-01</td><td class=num>69339990</td><td class=num>496025101</td></tr><tr><td>2026-09-01</td><td class=num>66993987</td><td class=num>563019088</td></tr><tr><td>2026-10-01</td><td class=num>74590682</td><td class=num>637609770</td></tr><tr><td>2026-11-01</td><td class=num>77363838</td><td class=num>714973608</td></tr></tbody></table></div><p class="pie-resultado">11 filas.</p></div><!--/resultado-->
+<h3>Comparar con la fila anterior: LAG y LEAD</h3>
+<p><code>lag(x)</code> trae el valor de la fila anterior y <code>lead(x)</code> el de la siguiente. Con eso calculas la variación mes a mes. <code>WINDOW w AS (...)</code> evita repetir la misma ventana tres veces.</p>
+<pre><code class="language-sql" data-ejecutar="filas=11">WITH mensual AS (
+    SELECT date_trunc('month', fecha)::date AS mes, sum(monto) AS venta
+    FROM ventas_detalle
+    WHERE estado = 'Entregado'
+      AND fecha &gt;= '2026-01-01'
+    GROUP BY mes
+)
+SELECT mes,
+       round(venta)                                         AS venta,
+       round(lag(venta) OVER w)                             AS mes_anterior,
+       round(100 * (venta - lag(venta) OVER w) / lag(venta) OVER w, 1) AS variacion_pct
+FROM mensual
+WINDOW w AS (ORDER BY mes)
+ORDER BY mes;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>mes</th><th class=num>venta</th><th class=num>mes_anterior</th><th class=num>variacion_pct</th></tr></thead><tbody><tr><td>2026-01-01</td><td class=num>54865272</td><td class=num><span class="nulo">NULL</span></td><td class=num><span class="nulo">NULL</span></td></tr><tr><td>2026-02-01</td><td class=num>46694224</td><td class=num>54865272</td><td class=num>-14.9</td></tr><tr><td>2026-03-01</td><td class=num>53755875</td><td class=num>46694224</td><td class=num>15.1</td></tr><tr><td>2026-04-01</td><td class=num>59051202</td><td class=num>53755875</td><td class=num>9.9</td></tr><tr><td>2026-05-01</td><td class=num>68675547</td><td class=num>59051202</td><td class=num>16.3</td></tr><tr><td>2026-06-01</td><td class=num>76826519</td><td class=num>68675547</td><td class=num>11.9</td></tr><tr><td>2026-07-01</td><td class=num>66816474</td><td class=num>76826519</td><td class=num>-13.0</td></tr><tr><td>2026-08-01</td><td class=num>69339990</td><td class=num>66816474</td><td class=num>3.8</td></tr><tr><td>2026-09-01</td><td class=num>66993987</td><td class=num>69339990</td><td class=num>-3.4</td></tr><tr><td>2026-10-01</td><td class=num>74590682</td><td class=num>66993987</td><td class=num>11.3</td></tr><tr><td>2026-11-01</td><td class=num>77363838</td><td class=num>74590682</td><td class=num>3.7</td></tr></tbody></table></div><p class="pie-resultado">11 filas.</p></div><!--/resultado-->
+<h3>Mismo mes del año anterior</h3>
+<p>Comparar con el mes anterior mezcla temporadas (diciembre siempre sube). En retail se compara cada mes con el mismo mes del año pasado. <code>lag(venta, 12)</code> mira 12 filas atrás, así que primero hay que calcular sobre toda la serie y filtrar 2026 <em>después</em>:</p>
+<pre><code class="language-sql" data-ejecutar="filas=11">WITH mensual AS (
+    SELECT date_trunc('month', fecha)::date AS mes, sum(monto) AS venta
+    FROM ventas_detalle
+    WHERE estado = 'Entregado'
+    GROUP BY mes
+),
+comparado AS (
+    SELECT mes, venta, lag(venta, 12) OVER (ORDER BY mes) AS anio_anterior
+    FROM mensual
+)
+SELECT mes,
+       round(venta)                               AS venta,
+       round(anio_anterior)                       AS mismo_mes_2025,
+       round(100 * (venta / anio_anterior - 1), 1) AS crecimiento_pct
+FROM comparado
+WHERE mes &gt;= '2026-01-01'
+ORDER BY mes;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>mes</th><th class=num>venta</th><th class=num>mismo_mes_2025</th><th class=num>crecimiento_pct</th></tr></thead><tbody><tr><td>2026-01-01</td><td class=num>54865272</td><td class=num>51672487</td><td class=num>6.2</td></tr><tr><td>2026-02-01</td><td class=num>46694224</td><td class=num>40744199</td><td class=num>14.6</td></tr><tr><td>2026-03-01</td><td class=num>53755875</td><td class=num>53246519</td><td class=num>1.0</td></tr><tr><td>2026-04-01</td><td class=num>59051202</td><td class=num>50705406</td><td class=num>16.5</td></tr><tr><td>2026-05-01</td><td class=num>68675547</td><td class=num>62169946</td><td class=num>10.5</td></tr><tr><td>2026-06-01</td><td class=num>76826519</td><td class=num>65240296</td><td class=num>17.8</td></tr><tr><td>2026-07-01</td><td class=num>66816474</td><td class=num>62770443</td><td class=num>6.4</td></tr><tr><td>2026-08-01</td><td class=num>69339990</td><td class=num>53828223</td><td class=num>28.8</td></tr><tr><td>2026-09-01</td><td class=num>66993987</td><td class=num>60582704</td><td class=num>10.6</td></tr><tr><td>2026-10-01</td><td class=num>74590682</td><td class=num>60471803</td><td class=num>23.3</td></tr><tr><td>2026-11-01</td><td class=num>77363838</td><td class=num>63646489</td><td class=num>21.6</td></tr></tbody></table></div><p class="pie-resultado">11 filas.</p></div><!--/resultado-->
+<aside class="ojo"><strong>Cuidado con los huecos</strong><code>lag(venta, 12)</code> supone que hay una fila por cada mes. Si a una serie le falta un mes, compara contra el mes equivocado sin avisar. Cuando no estés seguro, une por fecha: <code>JOIN mensual a ON a.mes = m.mes - interval '1 year'</code>.</aside>
+<h3>Promedio móvil</h3>
+<p>El marco <code>ROWS BETWEEN 2 PRECEDING AND CURRENT ROW</code> limita la ventana a la fila actual y las dos anteriores. Sirve para suavizar una serie ruidosa.</p>
+<pre><code class="language-sql" data-ejecutar="filas=11">WITH mensual AS (
+    SELECT date_trunc('month', fecha)::date AS mes, sum(monto) AS venta
+    FROM ventas_detalle
+    WHERE estado = 'Entregado'
+      AND fecha &gt;= '2026-01-01'
+    GROUP BY mes
+)
+SELECT mes,
+       round(venta) AS venta,
+       round(avg(venta) OVER (ORDER BY mes ROWS BETWEEN 2 PRECEDING AND CURRENT ROW)) AS promedio_movil_3m
+FROM mensual
+ORDER BY mes;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>mes</th><th class=num>venta</th><th class=num>promedio_movil_3m</th></tr></thead><tbody><tr><td>2026-01-01</td><td class=num>54865272</td><td class=num>54865272</td></tr><tr><td>2026-02-01</td><td class=num>46694224</td><td class=num>50779748</td></tr><tr><td>2026-03-01</td><td class=num>53755875</td><td class=num>51771790</td></tr><tr><td>2026-04-01</td><td class=num>59051202</td><td class=num>53167100</td></tr><tr><td>2026-05-01</td><td class=num>68675547</td><td class=num>60494208</td></tr><tr><td>2026-06-01</td><td class=num>76826519</td><td class=num>68184422</td></tr><tr><td>2026-07-01</td><td class=num>66816474</td><td class=num>70772847</td></tr><tr><td>2026-08-01</td><td class=num>69339990</td><td class=num>70994328</td></tr><tr><td>2026-09-01</td><td class=num>66993987</td><td class=num>67716817</td></tr><tr><td>2026-10-01</td><td class=num>74590682</td><td class=num>70308220</td></tr><tr><td>2026-11-01</td><td class=num>77363838</td><td class=num>72982836</td></tr></tbody></table></div><p class="pie-resultado">11 filas.</p></div><!--/resultado-->
+
+<h2 id="recursiva">WITH RECURSIVE: recorrer jerarquías</h2>
+<p>Una CTE recursiva se llama a sí misma. Tiene una parte inicial y una parte que se repite hasta que no agrega filas nuevas. Sirve para jerarquías de profundidad desconocida: organigramas, categorías dentro de categorías, rutas.</p>
+<pre><code class="language-sql" data-ejecutar>WITH RECURSIVE cadena AS (
+    SELECT vendedor_id, nombre, cargo, jefe_id, 1 AS nivel
+    FROM vendedores
+    WHERE vendedor_id = 4
+    UNION ALL
+    SELECT v.vendedor_id, v.nombre, v.cargo, v.jefe_id, c.nivel + 1
+    FROM vendedores v
+    JOIN cadena c ON v.vendedor_id = c.jefe_id
+)
+SELECT nivel, nombre, cargo
+FROM cadena
+ORDER BY nivel;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>nivel</th><th>nombre</th><th>cargo</th></tr></thead><tbody><tr><td class=num>1</td><td>Lorena Ramírez</td><td>Vendedor</td></tr><tr><td class=num>2</td><td>Joaquín Bravo</td><td>Jefe de tienda</td></tr><tr><td class=num>3</td><td>Francisco Ramírez</td><td>Gerente comercial</td></tr></tbody></table></div><p class="pie-resultado">3 filas.</p></div><!--/resultado-->
+<p><strong>Repaso de Estructuras de Datos:</strong> es un recorrido de un árbol desde un nodo hasta la raíz, siguiendo el puntero al padre. La recursión se detiene sola cuando llega al gerente, cuyo <code>jefe_id</code> es NULL y ya no empareja con nadie.</p>
+
+<h2 id="ejercicios">Ejercicios</h2>
+<p>Estos son del estilo de una prueba técnica. Intenta cada uno al menos 15 minutos antes de abrir la solución.</p>
+
+<div class="ejercicio">
+<p><span class="num-ej">1.</span> ¿Qué productos cuestan más que el producto más caro de la categoría Pinturas?</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>SELECT nombre, categoria, precio_lista
+FROM productos
+WHERE precio_lista &gt; (SELECT max(precio_lista) FROM productos WHERE categoria = 'Pinturas')
+ORDER BY precio_lista DESC;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>nombre</th><th>categoria</th><th class=num>precio_lista</th></tr></thead><tbody><tr><td>Termo eléctrico 80 L</td><td>Gasfitería</td><td class=num>159990</td></tr><tr><td>Aspiradora robot</td><td>Electrohogar</td><td class=num>149990</td></tr><tr><td>Cortacésped eléctrico 1600W</td><td>Jardín</td><td class=num>119990</td></tr><tr><td>Rotomartillo SDS 800W</td><td>Herramientas</td><td class=num>99990</td></tr><tr><td>Estufa a gas licuado</td><td>Electrohogar</td><td class=num>99990</td></tr><tr><td>Purificador de aire HEPA</td><td>Electrohogar</td><td class=num>89990</td></tr><tr><td>Hidrolavadora 1400W</td><td>Electrohogar</td><td class=num>89990</td></tr><tr><td>Estufa a parafina</td><td>Electrohogar</td><td class=num>89990</td></tr><tr><td>Taladro inalámbrico 18V</td><td>Herramientas</td><td class=num>79990</td></tr><tr><td>Aspiradora 1200W</td><td>Electrohogar</td><td class=num>79990</td></tr></tbody></table></div><p class="pie-resultado">Se muestran 10 de 16 filas.</p></div><!--/resultado-->
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">2.</span> ¿Cuántos clientes compraron (pedido entregado) en 2025 pero no han vuelto a comprar en 2026?</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>SELECT count(*) AS clientes_perdidos
+FROM (
+    SELECT cliente_id FROM pedidos
+    WHERE estado = 'Entregado' AND fecha &lt; '2026-01-01'
+    EXCEPT
+    SELECT cliente_id FROM pedidos
+    WHERE estado = 'Entregado' AND fecha &gt;= '2026-01-01'
+) AS perdidos;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>clientes_perdidos</th></tr></thead><tbody><tr><td class=num>267</td></tr></tbody></table></div><p class="pie-resultado">1 fila.</p></div><!--/resultado-->
+<p><code>EXCEPT</code> devuelve lo que está en la primera consulta y no en la segunda (diferencia de conjuntos). También se puede con <code>NOT EXISTS</code>. Este número se llama <em>churn</em> o fuga de clientes, y es una métrica que cualquier área comercial quiere ver.</p>
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">3.</span> Muestra el segundo producto más caro de cada categoría. Si hay empate en el primer lugar, debe contar como un solo precio.</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>WITH ranking AS (
+    SELECT categoria, nombre, precio_lista,
+           dense_rank() OVER (PARTITION BY categoria ORDER BY precio_lista DESC) AS puesto
+    FROM productos
+)
+SELECT categoria, nombre, precio_lista
+FROM ranking
+WHERE puesto = 2
+ORDER BY categoria;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>categoria</th><th>nombre</th><th class=num>precio_lista</th></tr></thead><tbody><tr><td>Electricidad</td><td>Cable eléctrico 2,5 mm rollo 100 m</td><td class=num>54990</td></tr><tr><td>Electrohogar</td><td>Estufa a gas licuado</td><td class=num>99990</td></tr><tr><td>Gasfitería</td><td>Monomando cocina</td><td class=num>39990</td></tr><tr><td>Herramientas</td><td>Taladro inalámbrico 18V</td><td class=num>79990</td></tr><tr><td>Hogar</td><td>Botiquín con espejo</td><td class=num>29990</td></tr><tr><td>Hogar</td><td>Espejo de pared 50x70</td><td class=num>29990</td></tr><tr><td>Jardín</td><td>Desmalezadora eléctrica 500W</td><td class=num>49990</td></tr><tr><td>Pinturas</td><td>Impermeabilizante techos 1 gal</td><td class=num>24990</td></tr></tbody></table></div><p class="pie-resultado">8 filas.</p></div><!--/resultado-->
+<p>Con <code>dense_rank</code>, si dos productos empatan en el más caro, el siguiente precio igual es el puesto 2. Con <code>row_number</code> el segundo sería el empatado, lo que no es lo que se pidió.</p>
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">4.</span> Para cada tienda física, ¿cuál fue su mejor mes de 2026?</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>WITH venta_mes AS (
+    SELECT sucursal, date_trunc('month', fecha)::date AS mes, sum(monto) AS venta
+    FROM ventas_detalle
+    WHERE estado = 'Entregado'
+      AND canal = 'Tienda'
+      AND fecha &gt;= '2026-01-01'
+    GROUP BY sucursal, mes
+),
+ranking AS (
+    SELECT sucursal, mes, venta,
+           row_number() OVER (PARTITION BY sucursal ORDER BY venta DESC) AS puesto
+    FROM venta_mes
+)
+SELECT sucursal, mes AS mejor_mes, round(venta) AS venta
+FROM ranking
+WHERE puesto = 1
+ORDER BY venta DESC;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>sucursal</th><th>mejor_mes</th><th class=num>venta</th></tr></thead><tbody><tr><td>Copihue Santiago Centro</td><td>2026-06-01</td><td class=num>9568846</td></tr><tr><td>Copihue Maipú</td><td>2026-10-01</td><td class=num>8280024</td></tr><tr><td>Copihue Viña del Mar</td><td>2026-06-01</td><td class=num>8077456</td></tr><tr><td>Copihue Concepción</td><td>2026-10-01</td><td class=num>8037284</td></tr><tr><td>Copihue Puente Alto</td><td>2026-06-01</td><td class=num>6901016</td></tr><tr><td>Copihue Temuco</td><td>2026-11-01</td><td class=num>6026815</td></tr><tr><td>Copihue Antofagasta</td><td>2026-01-01</td><td class=num>5547728</td></tr><tr><td>Copihue La Serena</td><td>2026-06-01</td><td class=num>4847183</td></tr><tr><td>Copihue Puerto Montt</td><td>2026-06-01</td><td class=num>4360321</td></tr></tbody></table></div><p class="pie-resultado">9 filas.</p></div><!--/resultado-->
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">5.</span> ¿Quién fue el mejor vendedor de cada tienda en 2026?</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>WITH venta_vendedor AS (
+    SELECT vd.sucursal, v.nombre AS vendedor, sum(vd.monto) AS venta
+    FROM ventas_detalle vd
+    JOIN vendedores v ON v.vendedor_id = vd.vendedor_id
+    WHERE vd.estado = 'Entregado'
+      AND vd.fecha &gt;= '2026-01-01'
+    GROUP BY vd.sucursal, v.nombre
+),
+ranking AS (
+    SELECT *, rank() OVER (PARTITION BY sucursal ORDER BY venta DESC) AS puesto
+    FROM venta_vendedor
+)
+SELECT sucursal, vendedor, round(venta) AS venta
+FROM ranking
+WHERE puesto = 1
+ORDER BY sucursal;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>sucursal</th><th>vendedor</th><th class=num>venta</th></tr></thead><tbody><tr><td>Copihue Antofagasta</td><td>Florencia Tapia</td><td class=num>19078966</td></tr><tr><td>Copihue Concepción</td><td>Mauricio Gómez</td><td class=num>20696906</td></tr><tr><td>Copihue La Serena</td><td>Carolina Vega</td><td class=num>24841098</td></tr><tr><td>Copihue Maipú</td><td>Isidora Jara</td><td class=num>32879182</td></tr><tr><td>Copihue Puente Alto</td><td>Andrea Campos</td><td class=num>23676506</td></tr><tr><td>Copihue Puerto Montt</td><td>Josefa Fuentes</td><td class=num>12332038</td></tr><tr><td>Copihue Santiago Centro</td><td>Gonzalo Reyes</td><td class=num>31590061</td></tr><tr><td>Copihue Temuco</td><td>Cristian Gómez</td><td class=num>25763387</td></tr><tr><td>Copihue Viña del Mar</td><td>Sofía Torres</td><td class=num>25166933</td></tr></tbody></table></div><p class="pie-resultado">9 filas.</p></div><!--/resultado-->
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">6.</span> Muestra la venta online de cada día entre el 20 y el 30 de noviembre de 2026, y cuánto cambió respecto del mismo día de la semana anterior.</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar="filas=11">WITH diaria AS (
+    SELECT fecha, sum(monto) AS venta
+    FROM ventas_detalle
+    WHERE estado = 'Entregado'
+      AND canal IN ('Web', 'App')
+      AND fecha BETWEEN '2026-11-13' AND '2026-11-30'
+    GROUP BY fecha
+),
+comparada AS (
+    SELECT fecha, venta, lag(venta, 7) OVER (ORDER BY fecha) AS semana_anterior
+    FROM diaria
+)
+SELECT fecha,
+       round(venta)                                  AS venta,
+       round(semana_anterior)                        AS semana_anterior,
+       round(100 * (venta / semana_anterior - 1), 1) AS cambio_pct
+FROM comparada
+WHERE fecha &gt;= '2026-11-20'
+ORDER BY fecha;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>fecha</th><th class=num>venta</th><th class=num>semana_anterior</th><th class=num>cambio_pct</th></tr></thead><tbody><tr><td>2026-11-20</td><td class=num>673093</td><td class=num>412674</td><td class=num>63.1</td></tr><tr><td>2026-11-21</td><td class=num>580015</td><td class=num>909255</td><td class=num>-36.2</td></tr><tr><td>2026-11-22</td><td class=num>264973</td><td class=num>371786</td><td class=num>-28.7</td></tr><tr><td>2026-11-23</td><td class=num>526657</td><td class=num>652106</td><td class=num>-19.2</td></tr><tr><td>2026-11-24</td><td class=num>428123</td><td class=num>589400</td><td class=num>-27.4</td></tr><tr><td>2026-11-25</td><td class=num>115265</td><td class=num>701018</td><td class=num>-83.6</td></tr><tr><td>2026-11-26</td><td class=num>808531</td><td class=num>481445</td><td class=num>67.9</td></tr><tr><td>2026-11-27</td><td class=num>1747868</td><td class=num>673093</td><td class=num>159.7</td></tr><tr><td>2026-11-28</td><td class=num>900223</td><td class=num>580015</td><td class=num>55.2</td></tr><tr><td>2026-11-29</td><td class=num>1646731</td><td class=num>264973</td><td class=num>521.5</td></tr><tr><td>2026-11-30</td><td class=num>459669</td><td class=num>526657</td><td class=num>-12.7</td></tr></tbody></table></div><p class="pie-resultado">11 filas.</p></div><!--/resultado-->
+<p>Se ve el salto del 27 al 29 (Black Friday). Fíjate que se traen datos desde el 13 para que el día 20 tenga contra qué compararse. Si en ese rango faltara algún día sin ventas, <code>lag(venta, 7)</code> compararía mal; aquí no pasa porque la venta online tiene pedidos todos los días.</p>
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">7.</span> ¿Cuántos clientes gastaron en 2026 más que el gasto promedio por cliente de ese año?</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>WITH gasto AS (
+    SELECT cliente_id, sum(monto) AS total
+    FROM ventas_detalle
+    WHERE estado = 'Entregado'
+      AND fecha &gt;= '2026-01-01'
+    GROUP BY cliente_id
+)
+SELECT count(*)                            AS clientes_sobre_el_promedio,
+       (SELECT count(*) FROM gasto)        AS clientes_con_compras,
+       round((SELECT avg(total) FROM gasto)) AS gasto_promedio
+FROM gasto
+WHERE total &gt; (SELECT avg(total) FROM gasto);</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>clientes_sobre_el_promedio</th><th class=num>clientes_con_compras</th><th class=num>gasto_promedio</th></tr></thead><tbody><tr><td class=num>577</td><td class=num>2331</td><td class=num>306724</td></tr></tbody></table></div><p class="pie-resultado">1 fila.</p></div><!--/resultado-->
+<p>Solo uno de cada cuatro clientes supera el promedio. Es la señal típica de una distribución con cola larga: muchos compran poco y unos pocos compran mucho, y esos pocos suben el promedio.</p>
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">8.</span> ¿Qué porcentaje de la venta de cada año fue online y qué porcentaje en tienda?</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>WITH por_canal AS (
+    SELECT extract(year FROM fecha) AS anio,
+           CASE WHEN canal = 'Tienda' THEN 'Tienda' ELSE 'Online' END AS tipo,
+           sum(monto) AS venta
+    FROM ventas_detalle
+    WHERE estado = 'Entregado'
+    GROUP BY anio, tipo
+)
+SELECT anio, tipo,
+       round(100 * venta / sum(venta) OVER (PARTITION BY anio), 1) AS participacion_pct
+FROM por_canal
+ORDER BY anio, tipo;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>anio</th><th>tipo</th><th class=num>participacion_pct</th></tr></thead><tbody><tr><td class=num>2025</td><td>Online</td><td class=num>21.5</td></tr><tr><td class=num>2025</td><td>Tienda</td><td class=num>78.5</td></tr><tr><td class=num>2026</td><td>Online</td><td class=num>24.8</td></tr><tr><td class=num>2026</td><td>Tienda</td><td class=num>75.2</td></tr></tbody></table></div><p class="pie-resultado">4 filas.</p></div><!--/resultado-->
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">9.</span> En promedio, ¿cuántos días pasan entre la primera y la segunda compra de un cliente?</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>WITH compras AS (
+    SELECT cliente_id,
+           fecha,
+           lead(fecha) OVER (PARTITION BY cliente_id ORDER BY fecha, pedido_id) AS siguiente,
+           row_number() OVER (PARTITION BY cliente_id ORDER BY fecha, pedido_id) AS n
+    FROM pedidos
+    WHERE estado = 'Entregado'
+)
+SELECT count(*)                       AS clientes_con_segunda_compra,
+       round(avg(siguiente - fecha))  AS dias_promedio,
+       percentile_cont(0.5) WITHIN GROUP (ORDER BY siguiente - fecha) AS dias_mediana
+FROM compras
+WHERE n = 1
+  AND siguiente IS NOT NULL;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>clientes_con_segunda_compra</th><th class=num>dias_promedio</th><th class=num>dias_mediana</th></tr></thead><tbody><tr><td class=num>2176</td><td class=num>92</td><td class=num>56</td></tr></tbody></table></div><p class="pie-resultado">1 fila.</p></div><!--/resultado-->
+</details></div>
+
+<div class="ejercicio">
+<p><span class="num-ej">10.</span> Análisis de cohortes simple: agrupa a los clientes según el año de su primera compra y cuenta cuántos hay en cada grupo.</p>
+<details class="solucion"><summary>Ver solución</summary>
+<pre><code class="language-sql" data-ejecutar>WITH primera AS (
+    SELECT cliente_id, min(fecha) AS primera_compra
+    FROM pedidos
+    WHERE estado = 'Entregado'
+    GROUP BY cliente_id
+)
+SELECT extract(year FROM primera_compra) AS anio_primera_compra,
+       count(*)                          AS clientes
+FROM primera
+GROUP BY anio_primera_compra
+ORDER BY anio_primera_compra;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>anio_primera_compra</th><th class=num>clientes</th></tr></thead><tbody><tr><td class=num>2025</td><td class=num>1913</td></tr><tr><td class=num>2026</td><td class=num>685</td></tr></tbody></table></div><p class="pie-resultado">2 filas.</p></div><!--/resultado-->
+<p>Una cohorte es un grupo que comparte un punto de partida. El paso siguiente sería ver cuántos de cada grupo siguen comprando cada mes (retención); con las herramientas de esta página ya podrías hacerlo.</p>
+</details></div>
+
+<h2 id="documentacion">Para profundizar</h2>
+<ul>
+<li><a href="https://www.postgresql.org/docs/current/tutorial-window.html">Funciones de ventana</a>, del tutorial oficial.</li>
+<li><a href="https://www.postgresql.org/docs/current/functions-window.html">Lista de funciones de ventana</a> y <a href="https://www.postgresql.org/docs/current/queries-with.html">consultas WITH</a>.</li>
+<li><a href="https://datalemur.com/sql-tutorial">DataLemur</a>: preguntas de SQL de entrevistas reales, muchas con funciones de ventana (en inglés).</li>
+</ul>
+
+<div class="fin-pagina"><button class="marcar" type="button">Marcar como terminada</button></div>
+<nav class="anterior-siguiente" aria-label="Páginas anterior y siguiente"></nav>
+</main>
+<footer class="pie">Guía de estudio para prácticas de informática · Los datos de práctica son ficticios.</footer>
+</body>
+</html>

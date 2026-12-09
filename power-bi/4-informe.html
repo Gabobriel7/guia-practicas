@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="es" data-raiz="..">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diseñar y publicar el informe · Guía de prácticas</title>
+<meta name="description" content="Elegir visuales, diseñar un dashboard que se entienda en un minuto, segmentaciones, interacciones, formato condicional, información sobre herramientas y cómo mostrar un informe de Power BI en tu portafolio.">
+<link rel="icon" href="../assets/icono.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/estilo.css">
+<script>try{var t=JSON.parse(localStorage.getItem("guia-practicas:tema"));if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<script src="../assets/paginas.js" defer></script>
+<script src="../assets/guia.js" defer></script>
+</head>
+<body>
+<a class="saltar" href="#contenido">Saltar al contenido</a>
+<header class="barra">
+<button class="boton-barra menu-boton" type="button" aria-controls="menu" aria-expanded="false">Menú</button>
+<a class="marca" href="../index.html">Guía de <span>prácticas</span></a>
+<button class="boton-barra tema-boton" type="button" aria-label="Cambiar entre tema claro y oscuro">Tema</button>
+</header>
+<nav id="menu" class="menu" aria-label="Contenido de la guía"></nav>
+<main id="contenido" class="pagina">
+<p class="migas">Power BI · 4 de 5</p>
+<h1>Diseñar y publicar el informe</h1>
+<p class="bajada">Un dashboard no se evalúa por cuántos gráficos tiene, sino por si alguien entiende en un minuto qué pasa y qué hacer. Esta página trata de esa parte, que es la que más se nota en un portafolio.</p>
+
+<div class="ficha">
+<div><strong>Tiempo</strong>3 horas</div>
+<div><strong>Necesitas</strong>Las medidas de la página de DAX</div>
+<div><strong>Al terminar sabrás</strong>Armar páginas claras y mostrarlas en GitHub</div>
+</div>
+<nav class="indice-pagina" aria-label="En esta página"></nav>
+
+<h2 id="visuales">Qué visual usar</h2>
+<div class="tabla"><table>
+<thead><tr><th>Para mostrar</th><th>Visual</th></tr></thead>
+<tbody>
+<tr><td>Un número clave (venta, cumplimiento)</td><td>Tarjeta. Las versiones nuevas permiten poner varias medidas y una referencia, como el año anterior.</td></tr>
+<tr><td>Evolución en el tiempo</td><td>Gráfico de líneas, con el año anterior como segunda línea.</td></tr>
+<tr><td>Comparar categorías o sucursales</td><td>Barras ordenadas.</td></tr>
+<tr><td>Detalle con varias medidas</td><td>Matriz (es la tabla dinámica de Power BI), con formato condicional.</td></tr>
+<tr><td>Real contra meta</td><td>Columnas con una línea, o barras con el cumplimiento coloreado.</td></tr>
+<tr><td>Filtros para el usuario</td><td>Segmentaciones (slicers) de año, región y canal.</td></tr>
+</tbody></table></div>
+<p>Evita los mapas si no aportan algo que una barra no diga, los gráficos de anillo con muchas partes y los medidores (gauges), que ocupan mucho espacio para mostrar un solo número.</p>
+
+<h2 id="diseno">Diseño de una página</h2>
+<p>La vista se mueve en forma de Z: de arriba a la izquierda hacia la derecha, y luego hacia abajo. Ordena según eso:</p>
+<ol>
+<li><strong>Arriba:</strong> el título de la página y una fila de 4 o 5 tarjetas con los indicadores clave.</li>
+<li><strong>Al medio:</strong> la tendencia (líneas) y la comparación principal (barras).</li>
+<li><strong>Abajo:</strong> el detalle (matriz), para quien quiera profundizar.</li>
+<li><strong>A un costado o arriba:</strong> las segmentaciones, siempre en el mismo lugar en todas las páginas.</li>
+</ol>
+<ul>
+<li>Alinea los visuales a una grilla y deja el mismo espacio entre ellos. Parece estético, pero el orden visual da confianza en los datos.</li>
+<li>Un color para lo que importa y tonos neutros para el resto. Rojo y verde solo para malo y bueno, y nunca como única señal: agrega un texto o un ícono, porque una de cada doce personas tiene alguna dificultad para distinguir colores.</li>
+<li>Los títulos de los visuales dicen la conclusión, o al menos la pregunta: "¿Qué sucursales están bajo la meta?".</li>
+<li>Pesos sin decimales y en millones cuando corresponda ("$715 M"); porcentajes con un decimal.</li>
+</ul>
+
+<h2 id="interaccion">Interacción</h2>
+<ul>
+<li><strong>Filtrado cruzado:</strong> hacer clic en una barra filtra los otros visuales de la página. Se ajusta en <strong>Formato</strong>, <strong>Editar interacciones</strong>, si algún visual no debe reaccionar.</li>
+<li><strong>Jerarquías y drill-down:</strong> poner año, trimestre y mes en el eje permite bajar de nivel con un clic.</li>
+<li><strong>Información sobre herramientas (tooltips):</strong> agrega medidas al pasar el mouse, como el margen o el cumplimiento, sin sumar visuales.</li>
+<li><strong>Formato condicional:</strong> en una matriz, colorea el cumplimiento según reglas (menos de 100% en rojo) o con una escala de color.</li>
+</ul>
+
+<h2 id="revisar">Revisión antes de mostrarlo</h2>
+<ul class="lista-check">
+<li><input type="checkbox" id="pbi-r1" data-check="pbi-r1"><label for="pbi-r1">Cada indicador coincide con un número que comprobaste por otro camino (SQL, Excel o pandas).</label></li>
+<li><input type="checkbox" id="pbi-r2" data-check="pbi-r2"><label for="pbi-r2">El filtro de periodo comparable está activo en todas las páginas.</label></li>
+<li><input type="checkbox" id="pbi-r3" data-check="pbi-r3"><label for="pbi-r3">Los meses aparecen en orden cronológico, no alfabético.</label></li>
+<li><input type="checkbox" id="pbi-r4" data-check="pbi-r4"><label for="pbi-r4">Ningún visual muestra "Suma de ..." como título: todos tienen un título escrito por ti.</label></li>
+<li><input type="checkbox" id="pbi-r5" data-check="pbi-r5"><label for="pbi-r5">Probaste cada segmentación y el informe sigue teniendo sentido con cualquier filtro.</label></li>
+</ul>
+
+<h2 id="publicar">Mostrarlo en tu portafolio</h2>
+<p>Con la licencia gratuita no puedes compartir el informe ni publicarlo en la web. Igual puedes mostrarlo bien:</p>
+<ol class="pasos">
+<li><strong>Capturas de buena calidad</strong> de cada página, en pantalla completa (en KDE, <kbd>Imprimir pantalla</kbd> abre Spectacle). Guárdalas en <code>imagenes/</code> dentro del repositorio.</li>
+<li><strong>Exportar a PDF</strong> desde el informe (Archivo, Exportar), si el administrador de tu universidad lo tiene habilitado.</li>
+<li><strong>Un GIF corto</strong> mostrando un filtro en acción. Spectacle graba la pantalla, y con <code>ffmpeg</code> lo conviertes en GIF. Un GIF de 10 segundos en el README llama mucho la atención.</li>
+<li><strong>Documentar el modelo:</strong> en el README, una captura de la vista de modelo y la lista de medidas con su fórmula DAX. Quien revise tu perfil valora más eso que los colores.</li>
+</ol>
+<aside class="nota"><strong>Looker Studio como complemento</strong>Si quieres un dashboard que cualquiera pueda abrir con un enlace, <a href="https://lookerstudio.google.com/">Looker Studio</a> permite compartir gratis. Puedes hacer una versión simple del mismo informe ahí y enlazarla desde el README. Aparece en el 15% de los avisos de datos, así que también suma.</aside>
+
+<h2 id="documentacion">Para profundizar</h2>
+<ul>
+<li><a href="https://learn.microsoft.com/es-es/power-bi/create-reports/desktop-accessibility-overview">Accesibilidad en informes de Power BI</a>.</li>
+<li><a href="https://learn.microsoft.com/es-es/power-bi/visuals/power-bi-visualization-types-for-reports-and-q-and-a">Tipos de visualizaciones en Power BI</a>.</li>
+<li><a href="https://learn.microsoft.com/es-es/power-bi/create-reports/service-reports-visual-interactions">Interacciones entre visuales</a>.</li>
+</ul>
+
+<div class="fin-pagina"><button class="marcar" type="button">Marcar como terminada</button></div>
+<nav class="anterior-siguiente" aria-label="Páginas anterior y siguiente"></nav>
+</main>
+<footer class="pie">Guía de estudio para prácticas de informática · Los datos de práctica son ficticios.</footer>
+</body>
+</html>
