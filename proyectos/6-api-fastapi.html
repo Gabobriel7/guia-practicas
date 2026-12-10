@@ -27,7 +27,7 @@
 
 <div class="ficha">
 <div><strong>Tiempo</strong>8 a 10 horas</div>
-<div><strong>Necesitas</strong><a href="../complementos/apis.html">APIs y JSON</a>, SQL y Python</div>
+<div><strong>Necesitas</strong><a href="../complementos/apis.html">APIs y JSON</a>, SQL, Python y la base encendida: <code>docker compose up -d</code> (<a href="../inicio/preparar-equipo.html#encender-apagar">cómo</a>)</div>
 <div><strong>Demuestra</strong>Desarrollo backend, APIs REST, seguridad básica y pruebas</div>
 </div>
 <nav class="indice-pagina" aria-label="En esta página"></nav>
@@ -198,6 +198,8 @@ test_main.py::test_rango_invertido_da_400 PASSED
 <li><a href="https://www.psycopg.org/psycopg3/docs/basic/usage.html">Uso básico de psycopg 3</a>.</li>
 <li><a href="https://docs.pytest.org/en/stable/getting-started.html">Primeros pasos con pytest</a>.</li>
 </ul>
+
+<aside class="nota"><strong>Al terminar la sesión</strong>Si no vas a seguir con otra página que use la base, apágala desde la carpeta de la guía con <code>docker compose stop</code>. Los datos quedan guardados y la vuelves a encender con <code>docker compose up -d</code>.</aside>
 
 <div class="fin-pagina"><button class="marcar" type="button">Marcar como terminada</button></div>
 <nav class="anterior-siguiente" aria-label="Páginas anterior y siguiente"></nav>

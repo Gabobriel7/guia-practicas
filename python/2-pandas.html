@@ -27,7 +27,7 @@
 
 <div class="ficha">
 <div><strong>Tiempo</strong>8 horas</div>
-<div><strong>Necesitas</strong>El entorno virtual con pandas, sqlalchemy y psycopg</div>
+<div><strong>Necesitas</strong>El entorno virtual con pandas, sqlalchemy y psycopg. Para la sección <a href="#sql">Leer directo desde PostgreSQL</a>, la base encendida: <code>docker compose up -d</code> (<a href="../inicio/preparar-equipo.html#encender-apagar">cómo</a>)</div>
 <div><strong>Al terminar sabrás</strong>Hacer en pandas todo lo que hiciste en SQL, y llevar resultados a Excel</div>
 </div>
 <nav class="indice-pagina" aria-label="En esta página"></nav>
@@ -410,6 +410,8 @@ mejor.sort_values("categoria").round()</code></pre>
 <li><a href="https://pandas.pydata.org/docs/getting_started/comparison/comparison_with_sql.html">Comparación con SQL</a> y <a href="https://pandas.pydata.org/docs/getting_started/comparison/comparison_with_spreadsheets.html">con planillas</a>, también oficiales.</li>
 <li><a href="https://www.kaggle.com/learn/pandas">Curso de pandas de Kaggle Learn</a>, gratis y con ejercicios en el navegador (en inglés).</li>
 </ul>
+
+<aside class="nota"><strong>Al terminar la sesión</strong>Si no vas a seguir con otra página que use la base, apágala desde la carpeta de la guía con <code>docker compose stop</code>. Los datos quedan guardados y la vuelves a encender con <code>docker compose up -d</code>.</aside>
 
 <div class="fin-pagina"><button class="marcar" type="button">Marcar como terminada</button></div>
 <nav class="anterior-siguiente" aria-label="Páginas anterior y siguiente"></nav>

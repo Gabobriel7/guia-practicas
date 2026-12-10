@@ -27,7 +27,7 @@
 
 <div class="ficha">
 <div><strong>Tiempo</strong>4 a 5 horas</div>
-<div><strong>Necesitas</strong>PostgreSQL con la tienda cargada (<a href="../inicio/preparar-equipo.html#postgresql">ver cómo</a>)</div>
+<div><strong>Necesitas</strong>La base de la tienda cargada (<a href="../inicio/preparar-equipo.html#postgresql">ver cómo</a>) y encendida: <code>docker compose up -d</code> (<a href="../inicio/preparar-equipo.html#encender-apagar">encender y apagar</a>)</div>
 <div><strong>Al terminar sabrás</strong>Responder preguntas simples sobre una tabla</div>
 </div>
 <nav class="indice-pagina" aria-label="En esta página"></nav>
@@ -399,6 +399,8 @@ LIMIT 5;</code></pre>
 <li><a href="https://www.postgresql.org/docs/current/app-psql.html">Manual de psql</a>.</li>
 <li>Para practicar más: <a href="https://pgexercises.com/">PostgreSQL Exercises</a>, ejercicios cortos con corrección automática (en inglés).</li>
 </ul>
+
+<aside class="nota"><strong>Al terminar la sesión</strong>Si no vas a seguir con otra página que use la base, apágala desde la carpeta de la guía con <code>docker compose stop</code>. Los datos quedan guardados y la vuelves a encender con <code>docker compose up -d</code>.</aside>
 
 <div class="fin-pagina"><button class="marcar" type="button">Marcar como terminada</button></div>
 <nav class="anterior-siguiente" aria-label="Páginas anterior y siguiente"></nav>

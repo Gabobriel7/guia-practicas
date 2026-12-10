@@ -5,6 +5,8 @@
 # Abrir la consola de SQL:                         docker compose exec db psql -U postgres -d tienda
 # Apagar (los datos se conservan):                 docker compose stop
 # Borrar todo, incluidos los datos:                docker compose down -v
+# Desde cualquier carpeta, por el nombre:          docker start practica-postgres / docker stop practica-postgres
+# Recién encendido el computador, Docker duerme y la base está apagada: empieza con docker compose up -d.
 #
 # Conexión desde DBeaver o VS Code: host localhost, puerto 5432, base tienda,
 # usuario postgres, clave practica. La clave sirve solo porque el puerto queda

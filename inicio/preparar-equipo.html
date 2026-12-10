@@ -76,17 +76,54 @@ Debe responder 111.</li>
 <aside class="nota"><strong>Si Docker pide permisos</strong>Agrega tu usuario al grupo <code>docker</code> y activa el servicio. Después cierra sesión y vuelve a entrar, porque los grupos se cargan al iniciar sesión.
 <pre><code class="language-bash">sudo usermod -aG docker $USER
 sudo systemctl enable --now docker.socket</code></pre></aside>
-<h3>Uso diario</h3>
+<h3 id="encender-apagar">Encender y apagar la base</h3>
+<p>La base no necesita estar encendida todo el tiempo: la enciendes al sentarte a practicar y la apagas al terminar. Cada página que la usa te lo recuerda al principio y al final. Los comandos se escriben en la carpeta de la guía, la que tiene el archivo <code>compose.yaml</code>.</p>
+<div class="tabla"><table>
+<thead><tr><th>Cuándo</th><th>Comando</th><th>Qué deberías ver</th></tr></thead>
+<tbody>
+<tr><td>Al empezar a practicar</td><td><code>docker compose up -d</code></td><td><code>Container practica-postgres Started</code>. Si ya estaba encendida, dice <code>Running</code> y no cambia nada.</td></tr>
+<tr><td>Si no sabes si está encendida</td><td><code>docker compose ps</code></td><td>Una fila con <code>Up</code> en la columna STATUS. Si solo aparecen los títulos de las columnas, está apagada.</td></tr>
+<tr><td>Para escribir SQL en la consola</td><td><code>docker compose exec db psql -U postgres -d tienda</code></td><td>El indicador <code>tienda=#</code>. Sales con <code>\q</code>.</td></tr>
+<tr><td>Al terminar</td><td><code>docker compose stop</code></td><td><code>Container practica-postgres Stopped</code>. Los datos quedan guardados.</td></tr>
+</tbody></table></div>
+<p><strong>Qué partes de la guía la usan:</strong> el módulo de SQL desde <a href="../sql/2-primeras-consultas.html">Primeras consultas</a> y el <a href="../proyectos/1-sql-ventas.html">Proyecto 1</a>, la sección <a href="../python/2-pandas.html#sql">Leer directo desde PostgreSQL</a> de pandas, la cuadratura del <a href="../proyectos/3-limpieza-pandas.html">Proyecto 3</a> y los proyectos <a href="../proyectos/4-reporte-automatico.html">4</a> y <a href="../proyectos/6-api-fastapi.html">6</a>. Excel, Power BI y el resto de Python trabajan con archivos y no la necesitan.</p>
+<aside class="clave"><strong>Qué pasa al apagar o reiniciar el computador</strong>Docker no arranca con el sistema: <code>docker.socket</code> lo despierta la primera vez que usas un comando <code>docker</code>. Por eso, recién encendido el computador, la base siempre está apagada. Si la dejaste encendida, vuelve sola apenas uses Docker (eso significa <code>restart: unless-stopped</code> en <code>compose.yaml</code>); si la apagaste con <code>stop</code>, queda apagada hasta el próximo <code>up -d</code>. Con la costumbre de empezar cada sesión con <code>docker compose up -d</code>, no necesitas acordarte de esto.</aside>
+<p><strong>¿Y si se te olvida apagarla?</strong> No pasa nada grave. Encendida y sin uso, la base ocupa unos 20 MB de memoria y Docker otros 90 MB (medido en diciembre de 2026). Apagarla al terminar deja libre el puerto 5432, que vas a necesitar en el <a href="../proyectos/7-proyecto-final.html#base-propia">Proyecto 7</a>. Docker mismo sigue despierto hasta que reinicies el computador; eso es normal.</p>
+
+<h3 id="atajos-docker">Atajos desde cualquier carpeta</h3>
+<p><code>docker compose</code> busca el archivo <code>compose.yaml</code> en la carpeta donde estás. Como ese archivo le pone un nombre fijo al contenedor (<code>practica-postgres</code>), también puedes controlarlo por su nombre, estés donde estés:</p>
+<div class="tabla"><table>
+<thead><tr><th>Quiero...</th><th>Comando</th></tr></thead>
+<tbody>
+<tr><td>Encender la base</td><td><code>docker start practica-postgres</code></td></tr>
+<tr><td>Ver si está encendida</td><td><code>docker ps -a --filter name=practica-postgres</code> (mira la columna STATUS: <code>Up</code> o <code>Exited</code>)</td></tr>
+<tr><td>Abrir la consola SQL</td><td><code>docker exec -it practica-postgres psql -U postgres -d tienda</code></td></tr>
+<tr><td>Apagar la base</td><td><code>docker stop practica-postgres</code></td></tr>
+</tbody></table></div>
+<p>Funcionan una vez que el contenedor existe, es decir, después del primer <code>docker compose up -d</code>. Si lo borras con <code>docker compose down</code>, se vuelve a crear desde la carpeta de la guía.</p>
+
+<h3 id="docker-otras">Otras tareas</h3>
 <div class="tabla"><table>
 <thead><tr><th>Quiero...</th><th>Comando (desde la carpeta de la guía)</th></tr></thead>
 <tbody>
-<tr><td>Encender la base</td><td><code>docker compose up -d</code></td></tr>
-<tr><td>Abrir la consola SQL</td><td><code>docker compose exec db psql -U postgres -d tienda</code></td></tr>
-<tr><td>Apagarla (los datos quedan)</td><td><code>docker compose stop</code></td></tr>
-<tr><td>Volver los datos a como estaban al principio</td><td>Correr de nuevo <code>cargar_tienda.sql</code></td></tr>
-<tr><td>Borrar todo, contenedor y datos</td><td><code>docker compose down -v</code></td></tr>
+<tr><td>Volver los datos a como estaban al principio</td><td><code>docker compose exec db psql -U postgres -d tienda -f /datos/cargar_tienda.sql</code></td></tr>
+<tr><td>Ver qué escribió PostgreSQL, si no arranca</td><td><code>docker compose logs db</code></td></tr>
+<tr><td>Ver cuánto ocupa Docker en disco</td><td><code>docker system df</code></td></tr>
+<tr><td>Borrar todo: contenedor, datos e imagen (libera unos 750 MB)</td><td><code>docker compose down -v</code> y después <code>docker image rm postgres:18</code></td></tr>
 </tbody></table></div>
-<p>El contenedor está configurado para encenderse solo cuando inicias el computador. Si no quieres eso, apágalo con <code>docker compose stop</code> cuando termines.</p>
+
+<h3 id="docker-errores">Si algo no responde</h3>
+<div class="tabla"><table>
+<thead><tr><th>Si ves...</th><th>Qué pasa y qué hacer</th></tr></thead>
+<tbody>
+<tr><td><code>service "db" is not running</code></td><td>Quisiste abrir psql con la base apagada. Enciéndela con <code>docker compose up -d</code>.</td></tr>
+<tr><td><code>Connection refused</code>, o un error de conexión con la palabra <em>refused</em> (en DBeaver, pandas o la API)</td><td>Nadie atiende en el puerto 5432: la base está apagada. Enciéndela y vuelve a intentar.</td></tr>
+<tr><td><code>no configuration file provided: not found</code></td><td>Escribiste <code>docker compose</code> fuera de la carpeta de la guía. Entra a la carpeta con <code>cd</code>, o usa los atajos por nombre.</td></tr>
+<tr><td><code>permission denied</code> al usar <code>docker</code></td><td>Tu usuario no está en el grupo <code>docker</code>, o no has vuelto a iniciar sesión. Sigue la nota "Si Docker pide permisos", más arriba.</td></tr>
+<tr><td><code>address already in use</code> al encender</td><td>Un programa de tu computador ya usa el puerto 5432, por ejemplo un PostgreSQL instalado con pacman. Si es ese, detenlo con <code>sudo systemctl stop postgresql</code>; si no, mira qué lo usa con <code>ss -ltnp | grep 5432</code>.</td></tr>
+<tr><td><code>port is already allocated</code> al encender</td><td>Otro contenedor ya usa el puerto 5432, por ejemplo la base de tu Proyecto 7. Apágalo primero (<a href="../proyectos/7-proyecto-final.html#base-propia">cómo evitarlo</a>).</td></tr>
+<tr><td><code>The container name "/practica-postgres" is already in use</code></td><td>Copiaste este <code>compose.yaml</code> a otro proyecto sin cambiar <code>container_name</code>. Ponle otro nombre en el <code>compose.yaml</code> del otro proyecto.</td></tr>
+</tbody></table></div>
 <h3>DBeaver: consultas con ventanas</h3>
 <pre><code class="language-bash">sudo pacman -S dbeaver</code></pre>
 <p>Ábrelo y crea una conexión PostgreSQL con host <code>localhost</code>, puerto <code>5432</code>, base <code>tienda</code>, usuario <code>postgres</code> y contraseña <code>practica</code>. Los pasos con detalle están en <a href="../sql/2-primeras-consultas.html#conectarte">Primeras consultas</a>.</p>

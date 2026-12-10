@@ -27,7 +27,7 @@
 
 <div class="ficha">
 <div><strong>Tiempo</strong>6 horas</div>
-<div><strong>Necesitas</strong>Haber hecho <a href="4-joins.html">JOIN</a></div>
+<div><strong>Necesitas</strong>Haber hecho <a href="4-joins.html">JOIN</a> y la base encendida: <code>docker compose up -d</code> (<a href="../inicio/preparar-equipo.html#encender-apagar">cómo</a>)</div>
 <div><strong>Al terminar sabrás</strong>Rankings, acumulados, comparaciones entre periodos y consultas en etapas</div>
 </div>
 <nav class="indice-pagina" aria-label="En esta página"></nav>
@@ -475,6 +475,8 @@ ORDER BY anio_primera_compra;</code></pre>
 <li><a href="https://www.postgresql.org/docs/current/functions-window.html">Lista de funciones de ventana</a> y <a href="https://www.postgresql.org/docs/current/queries-with.html">consultas WITH</a>.</li>
 <li><a href="https://datalemur.com/sql-tutorial">DataLemur</a>: preguntas de SQL de entrevistas reales, muchas con funciones de ventana (en inglés).</li>
 </ul>
+
+<aside class="nota"><strong>Al terminar la sesión</strong>Si no vas a seguir con otra página que use la base, apágala desde la carpeta de la guía con <code>docker compose stop</code>. Los datos quedan guardados y la vuelves a encender con <code>docker compose up -d</code>.</aside>
 
 <div class="fin-pagina"><button class="marcar" type="button">Marcar como terminada</button></div>
 <nav class="anterior-siguiente" aria-label="Páginas anterior y siguiente"></nav>

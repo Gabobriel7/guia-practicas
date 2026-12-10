@@ -27,7 +27,7 @@
 
 <div class="ficha">
 <div><strong>Tiempo</strong>8 horas</div>
-<div><strong>Necesitas</strong><a href="../python/2-pandas.html">pandas</a> y haber leído <a href="../excel/3-limpiar-datos.html">Limpiar datos en Excel</a></div>
+<div><strong>Necesitas</strong><a href="../python/2-pandas.html">pandas</a> y haber leído <a href="../excel/3-limpiar-datos.html">Limpiar datos en Excel</a>. Para la cuadratura, la base encendida: <code>docker compose up -d</code> (<a href="../inicio/preparar-equipo.html#encender-apagar">cómo</a>)</div>
 <div><strong>Demuestra</strong>Python, pandas, calidad de datos, validación y documentación</div>
 </div>
 <nav class="indice-pagina" aria-label="En esta página"></nav>
@@ -206,6 +206,8 @@ reporta la calidad de los datos. Se ejecuta con: python limpiar.py
 
 <h2 id="entrevista">Cómo contarlo en una entrevista</h2>
 <blockquote class="nota"><p>"Limpié con pandas una exportación de ventas de un sistema antiguo que tenía fechas en tres formatos, sucursales escritas de 35 formas, precios como texto y cantidades vacías o imposibles. Escribí funciones para cada problema y un script que se puede volver a correr con el archivo del trimestre siguiente. Separé devoluciones y errores en vez de borrarlos, documenté cuántas filas afectaba cada problema y validé el resultado cuadrándolo contra la base de datos: las filas limpias más las apartadas coincidían exactamente con lo registrado."</p></blockquote>
+
+<aside class="nota"><strong>Al terminar la sesión</strong>Si no vas a seguir con otra página que use la base, apágala desde la carpeta de la guía con <code>docker compose stop</code>. Los datos quedan guardados y la vuelves a encender con <code>docker compose up -d</code>.</aside>
 
 <div class="fin-pagina"><button class="marcar" type="button">Marcar como terminada</button></div>
 <nav class="anterior-siguiente" aria-label="Páginas anterior y siguiente"></nav>

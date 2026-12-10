@@ -27,7 +27,7 @@
 
 <div class="ficha">
 <div><strong>Tiempo</strong>8 horas</div>
-<div><strong>Necesitas</strong><a href="../python/2-pandas.html">pandas</a>, el <a href="2-excel-reporte.html">Proyecto 2</a> y PostgreSQL encendido</div>
+<div><strong>Necesitas</strong><a href="../python/2-pandas.html">pandas</a>, el <a href="2-excel-reporte.html">Proyecto 2</a> y la base encendida: <code>docker compose up -d</code> (<a href="../inicio/preparar-equipo.html#encender-apagar">cómo</a>)</div>
 <div><strong>Demuestra</strong>Automatización, Python con SQL, generar Excel y programar tareas en Linux</div>
 </div>
 <nav class="indice-pagina" aria-label="En esta página"></nav>
@@ -154,6 +154,8 @@ systemd-analyze calendar '*-*-01 08:00:00'           # comprobar la expresión d
 
 <h2 id="entrevista">Cómo contarlo en una entrevista</h2>
 <blockquote class="nota"><p>"Automaticé un reporte comercial mensual que se hacía a mano en Excel. El script en Python consulta PostgreSQL con consultas parametrizadas, calcula los indicadores, genera un Excel con formato condicional y un gráfico, y deja un registro de lo que hizo. Lo programé con un temporizador de systemd para que corra el día 1 de cada mes, y si no hay datos avisa en vez de fallar. Valida contra el reporte manual: los indicadores coinciden exactamente."</p></blockquote>
+
+<aside class="nota"><strong>Al terminar la sesión</strong>Si no vas a seguir con otra página que use la base, apágala desde la carpeta de la guía con <code>docker compose stop</code>. Los datos quedan guardados y la vuelves a encender con <code>docker compose up -d</code>.</aside>
 
 <div class="fin-pagina"><button class="marcar" type="button">Marcar como terminada</button></div>
 <nav class="anterior-siguiente" aria-label="Páginas anterior y siguiente"></nav>

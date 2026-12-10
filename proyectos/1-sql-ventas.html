@@ -27,7 +27,7 @@
 
 <div class="ficha">
 <div><strong>Tiempo</strong>10 a 12 horas, repartidas en una semana</div>
-<div><strong>Necesitas</strong>Todo el módulo de SQL y <a href="../inicio/git-y-github.html">Git básico</a></div>
+<div><strong>Necesitas</strong>Todo el módulo de SQL, <a href="../inicio/git-y-github.html">Git básico</a> y la base encendida: <code>docker compose up -d</code> (<a href="../inicio/preparar-equipo.html#encender-apagar">cómo</a>)</div>
 <div><strong>Demuestra</strong>SQL intermedio, análisis de negocio y comunicar hallazgos</div>
 </div>
 <nav class="indice-pagina" aria-label="En esta página"></nav>
@@ -183,6 +183,8 @@ PostgreSQL 18, DBeaver, Git.</code></pre>
 <li>Agrega una pregunta propia que la gerencia no pidió pero le serviría.</li>
 </ul>
 <p>La solución de referencia completa está en <a href="https://github.com/Gabobriel7/guia-practicas/blob/main/soluciones/proyecto-1-consultas.sql"><code>soluciones/proyecto-1-consultas.sql</code></a>. Úsala para comparar <em>después</em> de terminar: hay muchas formas correctas de escribir cada consulta.</p>
+
+<aside class="nota"><strong>Al terminar la sesión</strong>Si no vas a seguir con otra página que use la base, apágala desde la carpeta de la guía con <code>docker compose stop</code>. Los datos quedan guardados y la vuelves a encender con <code>docker compose up -d</code>.</aside>
 
 <div class="fin-pagina"><button class="marcar" type="button">Marcar como terminada</button></div>
 <nav class="anterior-siguiente" aria-label="Páginas anterior y siguiente"></nav>

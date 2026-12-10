@@ -27,7 +27,7 @@
 
 <div class="ficha">
 <div><strong>Tiempo</strong>4 a 5 horas</div>
-<div><strong>Necesitas</strong>Haber hecho <a href="3-agrupar.html">Agrupar y resumir</a></div>
+<div><strong>Necesitas</strong>Haber hecho <a href="3-agrupar.html">Agrupar y resumir</a> y la base encendida: <code>docker compose up -d</code> (<a href="../inicio/preparar-equipo.html#encender-apagar">cómo</a>)</div>
 <div><strong>Al terminar sabrás</strong>Combinar varias tablas sin perder ni duplicar filas</div>
 </div>
 <nav class="indice-pagina" aria-label="En esta página"></nav>
@@ -340,6 +340,8 @@ WHERE vd.fecha &lt; '2026-01-01'
 <li><a href="https://www.postgresql.org/docs/current/queries-table-expressions.html#QUERIES-JOIN">Todos los tipos de JOIN</a>, en la referencia.</li>
 <li><a href="https://sqlbolt.com/lesson/select_queries_with_joins">SQLBolt: lecciones interactivas de JOIN</a> (en inglés).</li>
 </ul>
+
+<aside class="nota"><strong>Al terminar la sesión</strong>Si no vas a seguir con otra página que use la base, apágala desde la carpeta de la guía con <code>docker compose stop</code>. Los datos quedan guardados y la vuelves a encender con <code>docker compose up -d</code>.</aside>
 
 <div class="fin-pagina"><button class="marcar" type="button">Marcar como terminada</button></div>
 <nav class="anterior-siguiente" aria-label="Páginas anterior y siguiente"></nav>

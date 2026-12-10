@@ -89,6 +89,21 @@
 └── .gitignore               incluye datos/crudos/ si los archivos son grandes</code></pre>
 <p>Con <code>compose.yaml</code>, <code>requirements.txt</code> y los tres scripts, cualquier persona puede reproducir tu proyecto desde cero. Dilo en el README: es una señal fuerte de profesionalismo.</p>
 
+<h3 id="base-propia">Tu base y la de la guía, sin chocar</h3>
+<p>Lo más cómodo es copiar el <code>compose.yaml</code> de la guía. Pero dos cosas no pueden repetirse entre las dos bases:</p>
+<ul>
+<li><strong>El nombre del contenedor.</strong> Dos contenedores no pueden llamarse igual, aunque uno esté apagado. Si dejas <code>container_name: practica-postgres</code>, tu base no arranca y Docker responde <code>The container name "/practica-postgres" is already in use</code>. Cámbialo, por ejemplo, a <code>proyecto-final-db</code>.</li>
+<li><strong>El puerto.</strong> Las dos usan el 5432, así que no pueden estar encendidas a la vez. Antes de encender la tuya, apaga la de la guía con <code>docker stop practica-postgres</code>. Si se te olvida, Docker avisa con <code>port is already allocated</code>.</li>
+</ul>
+<p>Si prefieres tener las dos encendidas al mismo tiempo, cambia también el puerto de la tuya y conéctate a ella con el 5433, en DBeaver y en tus scripts. Estas son las únicas líneas que cambian; el resto del archivo queda igual:</p>
+<pre><code class="language-yaml">services:
+  db:
+    image: postgres:18
+    container_name: proyecto-final-db
+    ports:
+      - "127.0.0.1:5433:5432"</code></pre>
+<p>El volumen de datos no choca: Docker le agrega adelante el nombre de la carpeta del proyecto (<code>proyecto-final_datos-postgres</code>), así que cada proyecto guarda sus datos aparte.</p>
+
 <h2 id="informe">El informe</h2>
 <p>El README de este proyecto es un informe corto, y se escribe al revés de como se trabajó: primero las conclusiones, después cómo se llegó a ellas.</p>
 <ol>

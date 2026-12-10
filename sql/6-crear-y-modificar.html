@@ -38,7 +38,7 @@ END $$;
 
 <div class="ficha">
 <div><strong>Tiempo</strong>4 horas</div>
-<div><strong>Necesitas</strong>El <a href="1-bases-de-datos.html">repaso de bases de datos</a> fresco</div>
+<div><strong>Necesitas</strong>El <a href="1-bases-de-datos.html">repaso de bases de datos</a> fresco y la base encendida: <code>docker compose up -d</code> (<a href="../inicio/preparar-equipo.html#encender-apagar">cómo</a>)</div>
 <div><strong>Al terminar sabrás</strong>Diseñar y crear una base pequeña, y modificarla con seguridad</div>
 </div>
 <nav class="indice-pagina" aria-label="En esta página"></nav>
@@ -328,6 +328,8 @@ SELECT sum(cantidad) FROM detalle_pedido WHERE producto_id = 25;</code></pre>
 <li><a href="https://www.postgresql.org/docs/current/using-explain.html">Cómo leer EXPLAIN</a>.</li>
 <li><a href="https://www.postgresql.org/docs/current/ddl-priv.html">Privilegios</a> y <a href="https://www.postgresql.org/docs/current/backup-dump.html">respaldos con pg_dump</a>.</li>
 </ul>
+
+<aside class="nota"><strong>Al terminar la sesión</strong>Si no vas a seguir con otra página que use la base, apágala desde la carpeta de la guía con <code>docker compose stop</code>. Los datos quedan guardados y la vuelves a encender con <code>docker compose up -d</code>.</aside>
 
 <div class="fin-pagina"><button class="marcar" type="button">Marcar como terminada</button></div>
 <nav class="anterior-siguiente" aria-label="Páginas anterior y siguiente"></nav>
