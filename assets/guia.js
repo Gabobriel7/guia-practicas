@@ -59,6 +59,13 @@
     nav.innerHTML = html;
   }
 
+  function centrarMenu() {
+    var nav = document.getElementById("menu");
+    var actual = nav && nav.querySelector('[aria-current="page"]');
+    if (!actual) return;
+    nav.scrollTop = Math.max(0, actual.offsetTop - nav.clientHeight / 2);
+  }
+
   function prepararBotonMenu() {
     var boton = document.querySelector(".menu-boton");
     var nav = document.getElementById("menu");
@@ -71,10 +78,7 @@
       nav.classList.toggle("abierto", si);
       velo.hidden = !si;
       boton.setAttribute("aria-expanded", si ? "true" : "false");
-      if (si) {
-        var actual = nav.querySelector('[aria-current="page"]');
-        if (actual) actual.scrollIntoView({ block: "center" });
-      }
+      if (si) centrarMenu();
     }
     boton.addEventListener("click", function () { abrir(!nav.classList.contains("abierto")); });
     velo.addEventListener("click", function () { abrir(false); });
@@ -197,6 +201,7 @@
   var actual = rutaActual();
   var hecho = leer(CLAVE_HECHO, {});
   construirMenu(actual, hecho);
+  centrarMenu();
   prepararBotonMenu();
   prepararTema();
   construirIndicePagina();
