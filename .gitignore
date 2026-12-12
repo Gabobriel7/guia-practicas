@@ -12,3 +12,6 @@ __pycache__/
 
 # Claves y configuración local
 .env
+
+# Avisos del portal de prácticas de la universidad (acceso de estudiantes; no se publican)
+investigacion/portal-usm/

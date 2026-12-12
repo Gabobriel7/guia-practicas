@@ -2,7 +2,8 @@
 
 Guía de estudio para prepararse, durante el verano, para postular a una práctica de
 informática en Chile: SQL, Excel, Python, Power BI, Git y siete proyectos de portafolio.
-Se basa en el análisis de 179 avisos reales de práctica publicados a fines de 2026.
+Se basa en el análisis de 179 avisos reales de práctica publicados a fines de 2026 y de 77 avisos
+del portal de prácticas de la USM.
 
 **Léela aquí:** https://gabobriel7.github.io/guia-practicas/
 
@@ -58,4 +59,6 @@ python herramientas/rellenar.py
 Todos los datos de práctica son ficticios: tiendas, productos, marcas, personas y
 empresas son inventados, y cualquier parecido con la realidad es coincidencia. Se
 generan con `datos/generar_datos.py` (semilla fija). La investigación de avisos se hizo
-el 4 de diciembre de 2026; el texto completo de los avisos no se publica, solo el resumen.
+el 4 de diciembre de 2026 y se amplió el 12 de diciembre con el portal de prácticas de la
+USM. El texto de los avisos no se publica, solo cifras agregadas: los avisos del portal son
+de acceso para estudiantes y quedan en `investigacion/portal-usm/`, que está en `.gitignore`.
