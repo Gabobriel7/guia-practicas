@@ -42,11 +42,13 @@
 <p>Parte de tu <code>ventas_2026.xlsx</code> con las columnas que agregaste en las páginas anteriores (<code>monto</code>, <code>categoria</code>, <code>region</code>, <code>nombre</code> y <code>mes</code> en Ventas; <code>venta</code> y <code>cumplimiento</code> en Metas). Ordena las hojas así:</p>
 <ol>
 <li><strong>Resumen:</strong> los indicadores y dos gráficos. Es lo único que va a mirar el comité.</li>
-<li><strong>Sucursales:</strong> meta, venta y cumplimiento de cada una en el mes, ordenadas y con colores.</li>
-<li><strong>Productos:</strong> tabla dinámica con el top 10 y la venta por categoría.</li>
+<li><strong>Por sucursal:</strong> meta, venta y cumplimiento de cada una en el mes, ordenadas y con colores.</li>
+<li><strong>Por producto:</strong> el top 10 y la venta por categoría.</li>
 <li><strong>Ventas, Productos, Sucursales y Metas:</strong> los datos.</li>
+<li><strong>Listas:</strong> cálculos de apoyo que nadie necesita mirar, como la lista de meses y la tabla del gráfico de tendencia.</li>
 <li><strong>Notas:</strong> de dónde vienen los datos, qué cuenta como venta y qué se debe actualizar cada mes.</li>
 </ol>
+<p class="chico">Las hojas del reporte se llaman "Por sucursal" y "Por producto" porque las de datos ya usan los nombres "Sucursales" y "Productos", y dos hojas no pueden llamarse igual.</p>
 
 <h2 id="mes">La celda que controla todo</h2>
 <p>En la hoja Resumen, celda <code>B1</code>, pon el mes del reporte como fecha: <code>=FECHA(2026;11;1)</code>. Mejor aún, conviértela en una lista desplegable (Datos, Validación de datos, Lista) con los meses disponibles. <strong>Todas</strong> las fórmulas del reporte van a mirar esa celda. Si cambias B1 a octubre, el reporte entero pasa a octubre.</p>
@@ -74,17 +76,254 @@
 <li><strong>Tendencia:</strong> venta y meta de cada mes del año hasta el mes elegido (columnas y línea, como en el ejercicio 5 de tablas dinámicas). Título: la conclusión, por ejemplo "La venta se mantiene bajo la meta casi todo el año".</li>
 <li><strong>Cumplimiento por sucursal en el mes:</strong> barras horizontales ordenadas de menor a mayor, con las que están bajo 100% en un color y el resto en gris.</li>
 </ol>
-<p>Agrega una segmentación por región si tu Excel la permite, conectada a las tablas dinámicas de la hoja Productos.</p>
+<p>Agrega una segmentación por región si tu Excel la permite, conectada a las tablas dinámicas de la hoja Por producto.</p>
 
 <h2 id="conclusiones">Las conclusiones en tres líneas</h2>
 <p>Arriba del resumen, un recuadro con tres frases que respondan al encargo. Por ejemplo: "Noviembre vendió $77,4 millones, 3,7% más que octubre, pero quedó en 93,7% de la meta. Seis de las diez sucursales están bajo su meta; Puerto Montt, recién abierta, es la más lejana. El canal online ya aporta el 27,5% de la venta". Escríbelas tú, con tus números.</p>
 
+<h2 id="guia">Guía paso a paso</h2>
+<p>Para cuando te atasques. Intenta primero con lo de arriba; si un paso no te sale, abre solo ese. Cada uno trae las fórmulas exactas, en qué celda va cada una, por qué funcionan y qué debes ver si están bien. Las direcciones de celda son una sugerencia: si usas otras, cambia las referencias.</p>
+
+<details class="paso"><summary>Paso 0. Dónde hacerlo: Excel web, de escritorio o LibreOffice</summary>
+<ul>
+<li><strong>Excel para la web, con tu cuenta de la universidad.</strong> Es el camino recomendado: es Excel 365 y tiene todas las funciones de este proyecto. Sube <code>ventas_2026.xlsx</code> a OneDrive y ábrelo desde ahí, como en <a href="../excel/1-formulas.html">la página 1 de Excel</a>.</li>
+<li><strong>Excel de escritorio</strong> en un computador de la universidad. Funciona igual y más rápido con muchas filas. Guarda el archivo en OneDrive para seguir en casa desde la web.</li>
+<li><strong>LibreOffice Calc</strong>, que ya tienes instalado. Sirve si la web falla, pero no es lo que piden los avisos. Las fórmulas clásicas y las tablas dinámicas funcionan; las funciones más nuevas de Excel 365 que usa este proyecto (LET, APILARH, TOMAR y las referencias con <code>#</code>) pueden no existir o comportarse distinto. Si vas por ahí, en la hoja Por producto usa el camino de la tabla dinámica.</li>
+</ul>
+<p>Si ves <code>#¿NOMBRE?</code> en una fórmula que está bien escrita, tu Excel está en inglés: usa los nombres de la <a href="../excel/1-formulas.html">tabla de equivalencias</a> y separa los argumentos con coma.</p>
+</details>
+
+<details class="paso"><summary>Paso 1. Las columnas que necesitan los datos</summary>
+<p>El reporte usa estas columnas, que agregaste en las páginas de Excel. Si te falta alguna, escribe el nombre en la primera celda libre a la derecha de los encabezados y la fórmula en la celda de abajo: la tabla la copia sola a todas las filas.</p>
+<div class="tabla"><table>
+<thead><tr><th>Tabla</th><th>Columna</th><th>Fórmula</th></tr></thead>
+<tbody>
+<tr><td>Ventas</td><td>monto</td><td><code>=[@cantidad]*[@precio_unitario]*(1-[@descuento])</code></td></tr>
+<tr><td>Ventas</td><td>categoria</td><td><code>=BUSCARX([@producto_id];Productos[producto_id];Productos[categoria];"Sin categoría")</code></td></tr>
+<tr><td>Ventas</td><td>nombre</td><td><code>=BUSCARX([@producto_id];Productos[producto_id];Productos[nombre])</code></td></tr>
+<tr><td>Ventas</td><td>region</td><td><code>=BUSCARX([@sucursal_id];Sucursales[sucursal_id];Sucursales[region])</code></td></tr>
+<tr><td>Ventas</td><td>mes</td><td><code>=FIN.MES([@fecha];-1)+1</code>, con formato de fecha</td></tr>
+<tr><td>Metas</td><td>venta</td><td><code>=SUMAR.SI.CONJUNTO(Ventas[monto];Ventas[sucursal_id];[@sucursal_id];Ventas[estado];"Entregado";Ventas[mes];[@mes])</code></td></tr>
+<tr><td>Metas</td><td>cumplimiento</td><td><code>=[@venta]/[@meta_venta]</code>, con formato de porcentaje</td></tr>
+</tbody></table></div>
+<p><code>mes</code> es el primer día del mes de cada venta: <code>FIN.MES([@fecha];-1)</code> da el último día del mes anterior, y sumarle 1 lleva al día 1. En Metas, <code>venta</code> usa esa columna, que es más simple que el rango de fechas de la página 1; las dos dan lo mismo. Diciembre tiene meta pero todavía no tiene ventas, así que su cumplimiento da 0%, y está bien.</p>
+<p><strong>Comprueba antes de seguir:</strong> en cualquier celda, <code>=SUMAR.SI(Ventas[estado];"Entregado";Ventas[monto])</code> debe dar $714.973.608. Si no, revisa <code>monto</code>: todo lo demás depende de esa columna.</p>
+</details>
+
+<details class="paso"><summary>Paso 2. Crear y ordenar las hojas</summary>
+<ol>
+<li>Con el botón <strong>+</strong> de abajo a la izquierda, crea cinco hojas. Doble clic en cada pestaña para cambiarle el nombre: Resumen, Por sucursal, Por producto, Listas y Notas.</li>
+<li>Arrastra las pestañas para dejar Resumen primero y las hojas de datos al final.</li>
+<li>En Resumen, Por sucursal y Por producto quita las líneas de cuadrícula (Vista, Líneas de cuadrícula). Así se ven como un informe y no como una planilla.</li>
+</ol>
+</details>
+
+<details class="paso"><summary>Paso 3. La lista de meses y la celda B1</summary>
+<ol>
+<li>En la hoja Listas, escribe <code>Meses</code> en A1, y en A2:
+<pre data-lenguaje="Excel"><code class="nohighlight">=ORDENAR(UNICOS(Ventas[mes]))</code></pre>
+La fórmula derrama los once meses con datos, de enero a noviembre. Dale formato de fecha a la columna. Cuando lleguen las ventas de diciembre, la lista va a crecer sola.</li>
+<li>En Resumen, escribe <code>Mes del reporte</code> en A1. Selecciona B1 y entra a Datos, Validación de datos. En Permitir elige Lista, y en Origen escribe <code>=Listas!$A$2#</code>. El <code>#</code> significa "todo lo que derramó la fórmula de A2". Si Excel no lo acepta, usa <code>=Listas!$A$2:$A$13</code>.</li>
+<li>Elige noviembre de 2026 en la lista y dale a B1 un formato que se lea como mes: Inicio, Formato de número, Más formatos de número, Personalizado, y escribe <code>mmmm aaaa</code>. Si Excel no lo reconoce, prueba <code>mmmm yyyy</code>, que es el código en inglés. Debe verse "noviembre 2026".</li>
+</ol>
+<p><strong>Por qué así:</strong> todas las fórmulas van a comparar la columna <code>mes</code> con B1. Las dos son fechas del día 1, así que la comparación es exacta. Si escribieras "noviembre" como texto, no calzaría con ninguna fila.</p>
+</details>
+
+<details class="paso"><summary>Paso 4. Los indicadores, celda por celda</summary>
+<p>En Resumen, escribe <code>Indicador</code> en A3 y <code>Valor</code> en B3. Debajo, el nombre de cada indicador en la columna A y su fórmula en la B:</p>
+<div class="tabla"><table>
+<thead><tr><th>Celda</th><th>Indicador</th><th>Fórmula</th></tr></thead>
+<tbody>
+<tr><td>B4</td><td>Venta del mes</td><td><code>=SUMAR.SI.CONJUNTO(Ventas[monto];Ventas[estado];"Entregado";Ventas[mes];$B$1)</code></td></tr>
+<tr><td>B5</td><td>Venta del mes anterior</td><td><code>=SUMAR.SI.CONJUNTO(Ventas[monto];Ventas[estado];"Entregado";Ventas[mes];FECHA.MES($B$1;-1))</code></td></tr>
+<tr><td>B6</td><td>Variación contra el mes anterior</td><td><code>=SI(B5=0;"sin datos";B4/B5-1)</code></td></tr>
+<tr><td>B7</td><td>Pedidos</td><td><code>=FILAS(UNICOS(FILTRAR(Ventas[pedido_id];(Ventas[estado]="Entregado")*(Ventas[mes]=$B$1))))</code></td></tr>
+<tr><td>B8</td><td>Ticket promedio</td><td><code>=B4/B7</code></td></tr>
+<tr><td>B9</td><td>Porcentaje online</td><td><code>=SUMAR.SI.CONJUNTO(Ventas[monto];Ventas[estado];"Entregado";Ventas[mes];$B$1;Ventas[canal];"&lt;&gt;Tienda")/B4</code></td></tr>
+<tr><td>B10</td><td>Meta del mes</td><td><code>=SUMAR.SI(Metas[mes];$B$1;Metas[meta_venta])</code></td></tr>
+<tr><td>B11</td><td>Cumplimiento</td><td><code>=B4/B10</code></td></tr>
+<tr><td>B12</td><td>Sucursales bajo la meta</td><td><code>=CONTAR.SI.CONJUNTO(Metas[mes];$B$1;Metas[cumplimiento];"&lt;1")</code></td></tr>
+</tbody></table></div>
+<ul>
+<li><code>$B$1</code> lleva signos <code>$</code> para que no cambie si copias la fórmula a otra celda.</li>
+<li><code>FECHA.MES($B$1;-1)</code> mueve la fecha un mes hacia atrás: del 1 de noviembre al 1 de octubre.</li>
+<li>B6 usa <code>SI</code> porque en enero no hay mes anterior en este archivo (solo trae 2026): B5 da 0 y la división daría <code>#¡DIV/0!</code>.</li>
+<li>B7 tiene tres capas. <code>FILTRAR</code> deja los <code>pedido_id</code> de las líneas entregadas del mes (multiplicar dos condiciones equivale a un "y"), <code>UNICOS</code> quita los repetidos, porque un pedido tiene varias líneas, y <code>FILAS</code> los cuenta.</li>
+<li>En B9, el criterio <code>"&lt;&gt;Tienda"</code> significa "distinto de Tienda", es decir, Web y App.</li>
+</ul>
+<p>Formato: pesos sin decimales en B4, B5, B8 y B10; porcentaje con un decimal en B6, B9 y B11. Los valores de noviembre deben coincidir con la <a href="#indicadores">tabla de indicadores</a>.</p>
+</details>
+
+<details class="paso"><summary>Paso 5. La hoja Por sucursal</summary>
+<p>Escribe los encabezados en la fila 3: <code>id</code> en A3, <code>Sucursal</code> en B3, <code>Meta</code> en C3, <code>Venta</code> en D3 y <code>Cumplimiento</code> en E3. Después, una fórmula por columna en la fila 4:</p>
+<pre data-lenguaje="Excel"><code class="nohighlight">A4:  =ORDENARPOR(FILTRAR(Metas[sucursal_id];Metas[mes]=Resumen!$B$1);FILTRAR(Metas[cumplimiento];Metas[mes]=Resumen!$B$1);1)
+B4:  =BUSCARX(A4#;Sucursales[sucursal_id];Sucursales[nombre])
+C4:  =SUMAR.SI.CONJUNTO(Metas[meta_venta];Metas[sucursal_id];A4#;Metas[mes];Resumen!$B$1)
+D4:  =SUMAR.SI.CONJUNTO(Ventas[monto];Ventas[estado];"Entregado";Ventas[sucursal_id];A4#;Ventas[mes];Resumen!$B$1)
+E4:  =D4#/C4#</code></pre>
+<p><strong>Cómo funciona:</strong> A4 decide qué sucursales aparecen y en qué orden. Toma las que tienen meta en el mes elegido y las ordena por cumplimiento, de menor a mayor (el <code>1</code> final), así que la más atrasada queda primero. Las demás columnas reciben <code>A4#</code>, la lista completa de ids, y calculan una fila por cada id. Cuando cambias B1, todo se recalcula, incluido el orden.</p>
+<p>Para los colores, selecciona E4:E14 y entra a Inicio, Formato condicional, Resaltar reglas de celdas, Es menor que, y escribe <code>1</code> con relleno rojo claro. Es 1 y no 100, porque 100% vale 1.</p>
+<p><strong>Comprueba:</strong> en noviembre la primera fila es Copihue Puerto Montt con <span data-valor="p2_nov_cumpl_pmontt">37,0%</span>, la última es Copihue Temuco con <span data-valor="p2_nov_cumpl_temuco">143,5%</span>, y hay seis filas en rojo, igual que el indicador de B12 en Resumen. En enero y febrero hay nueve filas en vez de diez, porque Puerto Montt abrió en marzo.</p>
+</details>
+
+<details class="paso"><summary>Paso 6. El gráfico de cumplimiento en dos colores</summary>
+<p>El truco es separar el cumplimiento en dos columnas, una para las sucursales bajo la meta y otra para las que cumplen. En Por sucursal, escribe <code>Bajo la meta</code> en F3 y <code>Cumple</code> en G3, y en la fila 4:</p>
+<pre data-lenguaje="Excel"><code class="nohighlight">F4:  =SI(E4#&lt;1;E4#;NOD())
+G4:  =SI(E4#&gt;=1;E4#;NOD())</code></pre>
+<p><code>NOD()</code> produce el error <code>#N/A</code> a propósito: Excel no dibuja los <code>#N/A</code> en un gráfico, mientras que un 0 o un texto vacío dibujarían una barra vacía con su etiqueta.</p>
+<ol>
+<li>Selecciona B3:B13, mantén <kbd>Ctrl</kbd> y selecciona F3:G13.</li>
+<li>Insertar, Gráfico, Barra, Barra apilada. Cada sucursal tiene valor en una sola de las dos series, así que se ve una barra por sucursal.</li>
+<li>Clic en una barra de la serie "Bajo la meta" y dale un color fuerte; a "Cumple", gris.</li>
+<li>Escribe un título que diga la conclusión, por ejemplo "Seis de diez sucursales están bajo la meta". Corta el gráfico y pégalo en Resumen.</li>
+</ol>
+<p>Excel dibuja la primera fila abajo, así que la sucursal más atrasada queda en la base del gráfico. Si la quieres arriba, en las opciones del eje vertical marca "Categorías en orden inverso", si tu versión lo trae.</p>
+</details>
+
+<details class="paso"><summary>Paso 7. El gráfico de tendencia del año</summary>
+<p>El gráfico necesita una tabla con un mes por fila. Para que avance solo cuando cambias B1, la tabla tiene siempre doce filas, y los meses posteriores al elegido quedan con <code>#N/A</code>. En la hoja Listas, escribe <code>Mes</code> en C1, <code>Venta</code> en D1 y <code>Meta</code> en E1, y en la fila 2:</p>
+<pre data-lenguaje="Excel"><code class="nohighlight">C2:  =FECHA(AÑO(Resumen!$B$1);SECUENCIA(12);1)
+D2:  =SI(C2#&lt;=Resumen!$B$1;SUMAR.SI.CONJUNTO(Ventas[monto];Ventas[estado];"Entregado";Ventas[mes];C2#);NOD())
+E2:  =SI(C2#&lt;=Resumen!$B$1;SUMAR.SI(Metas[mes];C2#;Metas[meta_venta]);NOD())</code></pre>
+<p><code>SECUENCIA(12)</code> genera los números del 1 al 12, y <code>FECHA</code> los convierte en el primer día de cada mes. Como el criterio <code>C2#</code> es una lista, <code>SUMAR.SI.CONJUNTO</code> devuelve doce sumas de una vez.</p>
+<ol>
+<li>Selecciona C1:E13 e inserta un gráfico combinado: la venta como columnas y la meta como línea. Si tu Excel web no ofrece el combinado, usa un gráfico de líneas con las dos series.</li>
+<li>Dale al eje de los meses el formato <code>mmm</code> para que muestre "ene", "feb", etc.</li>
+<li>Título con la conclusión: en noviembre, "La venta queda bajo la meta en 10 de 11 meses". Córtalo y pégalo en Resumen.</li>
+</ol>
+</details>
+
+<details class="paso"><summary>Paso 8. La hoja Por producto: dos caminos</summary>
+<p><strong>Camino A, con tablas dinámicas.</strong> Es lo que pide el encargo y lo que más se pregunta en entrevistas:</p>
+<ol>
+<li>Clic en cualquier celda de la tabla Ventas, Insertar, Tabla dinámica, en la hoja existente Por producto, celda A3.</li>
+<li>Arrastra <code>estado</code> y <code>mes</code> a Filtros, <code>nombre</code> a Filas y <code>monto</code> a Valores. En los filtros elige Entregado y noviembre de 2026.</li>
+<li>Ponle formato de miles a la suma de monto, y en el desplegable de las etiquetas de fila elige Filtros de valor, Diez mejores: 10 elementos por suma de monto. Ordena de mayor a menor.</li>
+<li>Crea una segunda tabla dinámica en E3 con <code>categoria</code> en Filas y <code>monto</code> dos veces en Valores; la segunda, mostrada como "% del total general". Mismos filtros.</li>
+<li>Con una celda de la primera tabla seleccionada, Insertar, Segmentación de datos, <code>region</code>. En la configuración de la segmentación (Conexiones de informe) marca las dos tablas. Si tu versión web no tiene segmentaciones, pon <code>region</code> en los Filtros de cada tabla.</li>
+</ol>
+<p>Su limitación: una tabla dinámica no lee celdas, así que no sigue a B1. Cada mes hay que cambiar el filtro de mes en las dos tablas y luego Datos, Actualizar todo. Anótalo en la hoja Notas.</p>
+<p><strong>Camino B, con fórmulas que siguen a B1.</strong> En A3 escribe <code>Top 10 del mes</code> y en A4:</p>
+<pre data-lenguaje="Excel"><code class="nohighlight">=LET(
+    f; (Ventas[estado]="Entregado")*(Ventas[mes]=Resumen!$B$1);
+    nombres; UNICOS(FILTRAR(Ventas[nombre]; f));
+    venta; SUMAR.SI.CONJUNTO(Ventas[monto]; Ventas[nombre]; nombres; Ventas[estado]; "Entregado"; Ventas[mes]; Resumen!$B$1);
+    TOMAR(ORDENARPOR(APILARH(nombres; venta); venta; -1); 10)
+)</code></pre>
+<p><code>LET</code> le pone nombre a cada resultado intermedio, y se lee de arriba hacia abajo: <code>f</code> marca las líneas entregadas del mes, <code>nombres</code> son los productos vendidos ese mes, <code>venta</code> es la suma de cada uno, <code>APILARH</code> pone las dos listas lado a lado, <code>ORDENARPOR</code> ordena por venta de mayor a menor y <code>TOMAR</code> se queda con las diez primeras filas. Para escribir en varias líneas, usa <kbd>Alt</kbd>+<kbd>Enter</kbd>. Si la copias desde aquí, pégala en la barra de fórmulas y no sobre la celda: pegada en la celda, cada línea podría caer en una fila distinta.</p>
+<p>La venta por categoría sale con la misma idea, y la tercera columna es la participación. En D4:</p>
+<pre data-lenguaje="Excel"><code class="nohighlight">=LET(
+    f; (Ventas[estado]="Entregado")*(Ventas[mes]=Resumen!$B$1);
+    cats; UNICOS(FILTRAR(Ventas[categoria]; f));
+    venta; SUMAR.SI.CONJUNTO(Ventas[monto]; Ventas[categoria]; cats; Ventas[estado]; "Entregado"; Ventas[mes]; Resumen!$B$1);
+    ORDENARPOR(APILARH(cats; venta; venta/SUMA(venta)); venta; -1)
+)</code></pre>
+<p>El camino B se actualiza solo, pero no admite segmentaciones, que son de las tablas dinámicas. Puedes hacer los dos: fórmulas para el reporte y una tabla dinámica para explorar.</p>
+<p><strong>Comprueba:</strong> en noviembre, el primer producto es <span data-valor="p2_nov_top1">Sierra circular 1400W, con $5.256.249</span>, y Herramientas es la categoría que más vende, con <span data-valor="p2_nov_herr">$18.667.808</span> (<span data-valor="p2_nov_herr_pct">24,1%</span>).</p>
+</details>
+
+<details class="paso"><summary>Paso 9. Las conclusiones, a mano o con fórmulas</summary>
+<p>Escribe tres frases en Resumen, en D2, D3 y D4, una por celda; activa Ajustar texto y ensancha la columna D. Puedes escribirlas a mano cada mes, o dejar que los números salgan de fórmulas:</p>
+<pre data-lenguaje="Excel"><code class="nohighlight">D2:  ="En "&amp;TEXTO($B$1;"mmmm")&amp;" se vendieron $"&amp;TEXTO(B4/1000000;"0,0")&amp;" millones ("&amp;TEXTO(B6;"+0,0%;-0,0%")&amp;" contra el mes anterior) y se llegó al "&amp;TEXTO(B11;"0,0%")&amp;" de la meta."
+D3:  =B12&amp;" de "&amp;CONTARA('Por sucursal'!A4#)&amp;" sucursales están bajo su meta."
+D4:  ="El canal online aporta el "&amp;TEXTO(B9;"0,0%")&amp;" de la venta del mes."</code></pre>
+<p><code>&amp;</code> une textos y <code>TEXTO</code> le da formato a un número dentro de una frase. En noviembre, D2 dice "En noviembre se vendieron $77,4 millones (+3,7% contra el mes anterior) y se llegó al 93,7% de la meta". Las fórmulas ponen los números, pero el criterio lo pones tú: revisa cada mes que la frase siga diciendo lo importante, y agrega a mano lo que una fórmula no sabe, como que Puerto Montt recién abrió.</p>
+</details>
+
+<details class="paso"><summary>Paso 10. La hoja Notas</summary>
+<p>Es la documentación del reporte: quien lo herede tiene que poder actualizarlo sin preguntarte. Un texto que sirve de base:</p>
+<pre><code class="language-plaintext">Reporte comercial mensual · Comercial Copihue (datos ficticios)
+
+Fuente: ventas_2026.xlsx, exportación del sistema de ventas, enero a noviembre de 2026.
+Qué es venta: la suma de monto (cantidad × precio × (1 − descuento)) de las líneas
+con estado Entregado. No incluye pedidos cancelados ni devueltos.
+
+Cómo se actualiza cada mes:
+1. Pegar las ventas nuevas al final de la tabla Ventas. Las columnas calculadas se completan solas.
+2. Agregar las metas del mes nuevo a la tabla Metas.
+3. Elegir el mes en la celda B1 de la hoja Resumen.
+4. Tablas dinámicas: cambiar el filtro de mes y usar Datos, Actualizar todo.
+
+Limitación: el archivo trae solo 2026, así que se compara contra el mes anterior
+y no contra el mismo mes de 2025.</code></pre>
+</details>
+
+<details class="paso"><summary>Paso 11. Probar que se actualiza con otro mes</summary>
+<p>Es la prueba que importa: cambia B1 a octubre de 2026 y revisa que todo cambie. Los indicadores deben quedar así:</p>
+<div class="tabla"><table>
+<thead><tr><th>Indicador</th><th class="num">Octubre</th></tr></thead>
+<tbody>
+<tr><td>Venta del mes</td><td class="num"><span data-valor="p2_oct_venta">$74.590.682</span></td></tr>
+<tr><td>Venta del mes anterior</td><td class="num"><span data-valor="p2_oct_anterior">$66.993.987</span></td></tr>
+<tr><td>Variación contra el mes anterior</td><td class="num"><span data-valor="p2_oct_var">11,3%</span></td></tr>
+<tr><td>Pedidos</td><td class="num"><span data-valor="p2_oct_pedidos">1.105</span></td></tr>
+<tr><td>Ticket promedio</td><td class="num"><span data-valor="p2_oct_ticket">$67.503</span></td></tr>
+<tr><td>Porcentaje online</td><td class="num"><span data-valor="p2_oct_online">23,9%</span></td></tr>
+<tr><td>Meta del mes</td><td class="num"><span data-valor="p2_oct_meta">$78.500.000</span></td></tr>
+<tr><td>Cumplimiento</td><td class="num"><span data-valor="p2_oct_cumpl">95,0%</span></td></tr>
+<tr><td>Sucursales bajo la meta</td><td class="num"><span data-valor="p2_oct_bajo_meta">5</span></td></tr>
+</tbody></table></div>
+<p>Revisa también que la hoja Por sucursal se reordene, que el gráfico de tendencia termine en octubre y que las frases de conclusión cambien. Después prueba enero: la variación debe decir "sin datos". Vuelve a noviembre antes de guardar.</p>
+</details>
+
+<h3 id="atascos">Si algo falla</h3>
+<div class="tabla"><table>
+<thead><tr><th>Lo que ves</th><th>Qué significa y qué hacer</th></tr></thead>
+<tbody>
+<tr><td><code>#¿NOMBRE?</code></td><td>Una función mal escrita o en otro idioma. Revisa tildes y puntos (<code>SUMAR.SI.CONJUNTO</code>, <code>FECHA.MES</code>). Si tu Excel está en inglés, usa los nombres en inglés y comas.</td></tr>
+<tr><td><code>#DESBORDAMIENTO!</code></td><td>La fórmula devuelve varias celdas y algo le estorba abajo o a la derecha. Deja ese espacio libre.</td></tr>
+<tr><td><code>#CALC!</code></td><td><code>FILTRAR</code> no encontró ninguna fila. Casi siempre B1 no es un mes con datos, o quedó como texto.</td></tr>
+<tr><td>Todos los indicadores en 0</td><td>B1 o la columna <code>mes</code> no son fechas. Escribe <code>=ESNUMERO(Resumen!B1)</code> en una celda: debe dar VERDADERO. Si da FALSO, vuelve a elegir el mes en la lista.</td></tr>
+<tr><td>Pedidos da <span data-valor="p2_lineas_nov">2.634</span> en noviembre</td><td>Contaste líneas, no pedidos: falta <code>UNICOS</code>. Deben ser <span data-valor="p2_pedidos_nov">1.119</span>.</td></tr>
+<tr><td><code>#¡DIV/0!</code></td><td>Se dividió por un mes sin datos. Usa <code>SI(...=0;"sin datos";...)</code>, como en B6.</td></tr>
+<tr><td>La celda muestra la fórmula en vez del resultado</td><td>La celda tiene formato Texto. Cámbialo a General, entra a la celda y presiona <kbd>Enter</kbd>.</td></tr>
+<tr><td>La validación no acepta <code>=Listas!$A$2#</code></td><td>Usa el rango fijo <code>=Listas!$A$2:$A$13</code>.</td></tr>
+<tr><td>El gráfico muestra los meses futuros en cero</td><td>La fórmula devuelve 0 o <code>""</code> en vez de <code>NOD()</code>.</td></tr>
+<tr><td>La tabla dinámica no cambia al elegir otro mes</td><td>Es normal: no lee celdas. Cambia su filtro de mes y usa Datos, Actualizar todo, o usa el camino B del paso 8.</td></tr>
+<tr><td>Excel web va muy lento</td><td>Cierra otras pestañas y no uses columnas completas como <code>A:A</code>; las referencias a tablas (<code>Ventas[monto]</code>) solo recorren las filas que existen.</td></tr>
+</tbody></table></div>
+<p>Si tu problema no está aquí, sigue el método de <a href="../inicio/plan.html#atascado">Cuando te atascas</a>.</p>
+
 <h2 id="publicar">Publicarlo</h2>
 <ol class="pasos">
-<li>Descarga el libro desde OneDrive (Archivo, Guardar como, Descargar una copia) y guárdalo como <code>reporte-mensual-copihue.xlsx</code> en la carpeta del proyecto.</li>
-<li>Toma capturas del Resumen y de Sucursales (con <kbd>Imprimir pantalla</kbd> en KDE se abre Spectacle) y guárdalas en <code>imagenes/</code>.</li>
-<li>Escribe el README: el encargo en una línea, una captura, las tres conclusiones, la lista de técnicas usadas (BUSCARX, SUMAR.SI.CONJUNTO, matrices dinámicas, tablas dinámicas, segmentaciones, validación de datos) y cómo se actualiza el mes.</li>
-<li>Publícalo con <code>gh repo create</code> y fíjalo en tu perfil.</li>
+<li>Crea la carpeta del proyecto:
+<pre><code class="language-bash">mkdir -p ~/Proyectos/reporte-mensual-excel/imagenes
+cd ~/Proyectos/reporte-mensual-excel</code></pre></li>
+<li>Descarga el libro desde OneDrive (Archivo, Guardar como, Descargar una copia), muévelo a esa carpeta y llámalo <code>reporte-mensual-copihue.xlsx</code>:
+<pre><code class="language-bash">mv ~/Descargas/ventas_2026.xlsx reporte-mensual-copihue.xlsx</code></pre>
+Si el archivo bajó con otro nombre, usa ese.</li>
+<li>Toma capturas de Resumen y de Por sucursal (con <kbd>Imprimir pantalla</kbd> en KDE se abre Spectacle) y guárdalas en <code>imagenes/</code> como <code>resumen.png</code> y <code>por-sucursal.png</code>.</li>
+<li>Crea <code>README.md</code>. Esta estructura sirve; reemplaza las conclusiones por las tuyas:
+<pre><code class="language-plaintext"># Reporte comercial mensual en Excel · Comercial Copihue
+
+Reporte que se actualiza eligiendo el mes en una sola celda: indicadores,
+cumplimiento de metas por sucursal, top de productos y tendencia del año.
+Datos ficticios.
+
+![Resumen del reporte](imagenes/resumen.png)
+
+## Conclusiones de noviembre de 2026
+- Se vendieron $77,4 millones, 3,7% más que en octubre, pero se llegó al 93,7% de la meta.
+- Seis de las diez sucursales están bajo su meta; Puerto Montt, recién abierta, es la más lejana.
+- El canal online aporta el 27,5% de la venta.
+
+## Cómo se usa
+1. Abrir reporte-mensual-copihue.xlsx en Excel 365 (escritorio o web).
+2. Elegir el mes en la celda B1 de la hoja Resumen.
+3. Para un mes nuevo: pegar las ventas al final de la tabla Ventas y agregar las metas.
+
+## Técnicas usadas
+BUSCARX, SUMAR.SI.CONJUNTO, CONTAR.SI.CONJUNTO, matrices dinámicas (FILTRAR, UNICOS,
+ORDENARPOR, LET), validación de datos, formato condicional, tablas dinámicas,
+segmentaciones y gráficos combinados.
+
+## Limitaciones
+El archivo trae solo 2026: se compara contra el mes anterior y no contra el mismo mes de 2025.</code></pre></li>
+<li>Publícalo y fíjalo en tu perfil (<a href="../inicio/git-y-github.html#nuevo">detalle en Git y GitHub</a>):
+<pre><code class="language-bash">git init
+git add .
+git commit -m "Reporte mensual en Excel con indicadores, metas y top de productos"
+gh repo create reporte-mensual-excel --public --source . --push --description "Reporte comercial mensual en Excel que se actualiza cambiando una celda"</code></pre></li>
 </ol>
 
 <h2 id="calidad">Revisión antes de publicar</h2>

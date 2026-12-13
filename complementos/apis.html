@@ -112,6 +112,7 @@ mensual</code></pre>
 12     916.2
 Name: valor, dtype: float64</code></pre><!--/resultado-->
 <p>Las fechas vienen en hora UTC (la <code>Z</code> del final). A las 03:00 UTC es medianoche en Chile, así que se convierten a la zona horaria de Santiago para que cada valor quede en su día correcto. Este tipo de detalle aparece siempre que juntas datos de sistemas distintos.</p>
+<aside class="ojo"><strong>Una excepción real: septiembre de 2022</strong>Convertir funciona con los datos de esta página, pero no con todos los años. En 2022 el cambio al horario de verano se postergó del 4 al 11 de septiembre por el plebiscito, y la API guardó del 5 al 11 de septiembre como si ya rigiera (<code>T03:00</code>). Al convertir, esos días caen en el día anterior: aparece un dólar el domingo 4 de septiembre y la UF de ese día queda con dos valores. Como la fecha que viene antes de la <code>T</code> ya es la fecha chilena, si trabajas con varios años, como en el <a href="../proyectos/7-proyecto-final.html#guia">Proyecto 7</a>, tómala como texto: <code>pd.to_datetime(tabla["fecha"].str[:10]).dt.date</code>.</aside>
 <h3>Parámetros de búsqueda</h3>
 <p>El portal de datos abiertos del Estado, <a href="https://datos.gob.cl/">datos.gob.cl</a>, tiene una API para buscar conjuntos de datos. Los parámetros se pasan con <code>params</code>, y <code>requests</code> arma la URL:</p>
 <pre><code class="language-python" data-ejecutar>r = requests.get("https://datos.gob.cl/api/3/action/package_search",
@@ -173,9 +174,10 @@ Variación: 3.41%</code></pre><!--/resultado-->
               Lanza ValueError si la API no reconoce el indicador.
     """
     r = requests.get(f"https://mindicador.cl/api/{codigo}/{anio}", timeout=30)
-    if r.status_code != 200:
-        raise ValueError(f"No se pudo descargar '{codigo}': {r.json().get('message', r.status_code)}")
-    tabla = pd.DataFrame(r.json()["serie"])
+    datos = r.json()
+    if "serie" not in datos:
+        raise ValueError(f"No se pudo descargar '{codigo}': {datos.get('message', r.status_code)}")
+    tabla = pd.DataFrame(datos["serie"])
     tabla["fecha"] = pd.to_datetime(tabla["fecha"], utc=True).dt.tz_convert("America/Santiago").dt.date
     return tabla.sort_values("fecha").reset_index(drop=True)
 

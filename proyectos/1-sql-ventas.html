@@ -55,21 +55,122 @@ docker compose exec -T db psql -U postgres -d tienda &lt; ~/Proyectos/analisis-v
 
 <h2 id="preguntas">Las preguntas</h2>
 <p>Cada pregunta trae una pista y un <strong>número de control</strong>: un dato que tu consulta debe reproducir para saber que vas bien. Si no te calza, revisa el filtro de estado, el rango de fechas y si contaste pedidos o líneas.</p>
+<p>Debajo de cada pregunta hay una <strong>solución explicada</strong>, cerrada: la consulta completa, cómo se arma paso a paso, el resultado que debe darte y otra forma de escribirla. Ábrela después de intentarlo, o si llevas un rato atascado en esa pregunta. Hay muchas consultas correctas para cada pregunta: si la tuya da el número de control, está bien aunque no se parezca.</p>
+<aside class="clave"><strong>Cómo atacar cualquier pregunta</strong>
+<ol>
+<li><strong>Di qué es una fila del resultado:</strong> "una por año", "una por sucursal", "una por mes". Eso es lo que va en el <code>GROUP BY</code>.</li>
+<li><strong>Elige la tabla.</strong> <code>ventas_detalle</code> tiene una fila por producto vendido, con monto, costo, sucursal, producto, cliente, canal y estado: úsala para montos y unidades. <code>pedidos</code> tiene una fila por pedido: úsala para contar pedidos por estado, canal o día.</li>
+<li><strong>Filtra lo que cuenta:</strong> <code>estado = 'Entregado'</code> para venta, y el rango de fechas. Si comparas años, de enero a noviembre.</li>
+<li><strong>Calcula:</strong> sumas, conteos y divisiones. Multiplica por <code>100.0</code> o convierte con <code>::numeric</code> antes de dividir enteros, porque en SQL <code>7 / 2</code> da 3.</li>
+<li><strong>Comprueba con el número de control.</strong> Si no calza, ejecuta por partes: primero solo el <code>FROM</code> y el <code>WHERE</code> con <code>count(*)</code>, después agrega lo demás.</li>
+</ol></aside>
 
 <h3>A. Panorama general</h3>
 <div class="ejercicio">
 <p><span class="num-ej">P1.</span> Para enero a noviembre de 2025 y de 2026: venta, cantidad de pedidos, ticket promedio y margen porcentual. ¿Cuánto creció la venta?</p>
 <details class="pista"><summary>Pista</summary><p>Una sola consulta agrupada por año, filtrando <code>extract(month FROM fecha) &lt;= 11</code>. El ticket es venta dividida por pedidos <em>distintos</em>.</p></details>
 <p class="chico"><strong>Control:</strong> venta 2026 de $714.973.608, ticket de $69.869 y crecimiento de 14,4%.</p>
+<details class="solucion"><summary>Solución explicada</summary>
+<p>Una fila por año, así que se agrupa por año. Todo sale de <code>ventas_detalle</code>, que trae el monto y el costo de cada producto vendido.</p>
+<ol>
+<li>La CTE <code>base</code> deja solo lo que cuenta como venta (pedidos entregados) y solo los meses de enero a noviembre, para que los dos años sean comparables. También calcula el año de cada fila.</li>
+<li>La consulta de abajo agrupa por año y calcula los cuatro indicadores de una vez.</li>
+<li>El ticket divide por <code>count(DISTINCT pedido_id)</code>: un pedido con tres productos ocupa tres filas, y sin el <code>DISTINCT</code> contarías líneas en vez de pedidos.</li>
+<li>El margen es la ganancia sobre la venta. Se multiplica por 100 antes de dividir, para obtener el porcentaje directamente.</li>
+</ol>
+<pre><code class="language-sql" data-ejecutar>WITH base AS (
+    SELECT extract(year FROM fecha) AS anio, pedido_id, monto, costo
+    FROM ventas_detalle
+    WHERE estado = 'Entregado'
+      AND extract(month FROM fecha) &lt;= 11
+)
+SELECT anio,
+       round(sum(monto))                                AS venta,
+       count(DISTINCT pedido_id)                        AS pedidos,
+       round(sum(monto) / count(DISTINCT pedido_id))    AS ticket_promedio,
+       round(100 * sum(monto - costo) / sum(monto), 1)  AS margen_pct
+FROM base
+GROUP BY anio
+ORDER BY anio;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>anio</th><th class=num>venta</th><th class=num>pedidos</th><th class=num>ticket_promedio</th><th class=num>margen_pct</th></tr></thead><tbody><tr><td class=num>2025</td><td class=num>625078512</td><td class=num>9044</td><td class=num>69115</td><td class=num>33.7</td></tr><tr><td class=num>2026</td><td class=num>714973608</td><td class=num>10233</td><td class=num>69869</td><td class=num>37.1</td></tr></tbody></table></div><p class="pie-resultado">2 filas.</p></div><!--/resultado-->
+<p>El crecimiento sale de las dos filas: 714.973.608 / 625.078.512 − 1 = 14,4%.</p>
+<p><strong>Otra forma:</strong> calcular el crecimiento en la misma consulta. <code>FILTER</code> suma solo las filas que cumplen su condición, así que separa los años dentro de una sola agregación. Da 14,4:</p>
+<pre><code class="language-sql">SELECT round(100 * (sum(monto) FILTER (WHERE fecha &gt;= '2026-01-01')
+                    / sum(monto) FILTER (WHERE fecha &lt; '2026-01-01') - 1), 1) AS crecimiento_pct
+FROM ventas_detalle
+WHERE estado = 'Entregado'
+  AND extract(month FROM fecha) &lt;= 11;</code></pre>
+</details>
 </div>
 <div class="ejercicio">
 <p><span class="num-ej">P2.</span> Compara cada mes de 2026 con el mismo mes de 2025. ¿Qué mes creció más y cuál menos?</p>
 <details class="pista"><summary>Pista</summary><p>Agrupa por número de mes y usa <code>FILTER</code> para las dos columnas de año, o <code>lag(venta, 12)</code> como en la página 5.</p></details>
 <p class="chico"><strong>Control:</strong> agosto creció 28,8% y marzo solo 1,0%.</p>
+<details class="solucion"><summary>Solución explicada</summary>
+<p>Una fila por número de mes (1 a 11), con una columna para cada año.</p>
+<ol>
+<li>Filtra entregados y meses de enero a noviembre, y agrupa por <code>extract(month FROM fecha)</code>: enero de 2025 y enero de 2026 caen en el mismo grupo.</li>
+<li>Dentro de cada grupo, <code>sum(monto) FILTER (WHERE fecha &lt; '2026-01-01')</code> suma solo las filas de 2025, y la otra columna solo las de 2026. Es como tener dos SUMAR.SI en una consulta.</li>
+<li>El crecimiento es venta 2026 dividida por venta 2025, menos 1.</li>
+</ol>
+<pre><code class="language-sql" data-ejecutar="filas=12">WITH mensual AS (
+    SELECT extract(month FROM fecha) AS mes,
+           sum(monto) FILTER (WHERE fecha &lt; '2026-01-01')  AS v2025,
+           sum(monto) FILTER (WHERE fecha &gt;= '2026-01-01') AS v2026
+    FROM ventas_detalle
+    WHERE estado = 'Entregado'
+      AND extract(month FROM fecha) &lt;= 11
+    GROUP BY mes
+)
+SELECT mes, round(v2025) AS venta_2025, round(v2026) AS venta_2026,
+       round(100 * (v2026 / v2025 - 1), 1) AS crecimiento_pct
+FROM mensual
+ORDER BY mes;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>mes</th><th class=num>venta_2025</th><th class=num>venta_2026</th><th class=num>crecimiento_pct</th></tr></thead><tbody><tr><td class=num>1</td><td class=num>51672487</td><td class=num>54865272</td><td class=num>6.2</td></tr><tr><td class=num>2</td><td class=num>40744199</td><td class=num>46694224</td><td class=num>14.6</td></tr><tr><td class=num>3</td><td class=num>53246519</td><td class=num>53755875</td><td class=num>1.0</td></tr><tr><td class=num>4</td><td class=num>50705406</td><td class=num>59051202</td><td class=num>16.5</td></tr><tr><td class=num>5</td><td class=num>62169946</td><td class=num>68675547</td><td class=num>10.5</td></tr><tr><td class=num>6</td><td class=num>65240296</td><td class=num>76826519</td><td class=num>17.8</td></tr><tr><td class=num>7</td><td class=num>62770443</td><td class=num>66816474</td><td class=num>6.4</td></tr><tr><td class=num>8</td><td class=num>53828223</td><td class=num>69339990</td><td class=num>28.8</td></tr><tr><td class=num>9</td><td class=num>60582704</td><td class=num>66993987</td><td class=num>10.6</td></tr><tr><td class=num>10</td><td class=num>60471803</td><td class=num>74590682</td><td class=num>23.3</td></tr><tr><td class=num>11</td><td class=num>63646489</td><td class=num>77363838</td><td class=num>21.6</td></tr></tbody></table></div><p class="pie-resultado">11 filas.</p></div><!--/resultado-->
+<p><strong>Otra forma, con <code>lag</code>:</strong> se arma una serie con un total por mes de calendario y <code>lag(venta, 12)</code> trae el valor de doce filas antes, que es el mismo mes del año anterior. Solo funciona si no falta ningún mes en la serie. Fíjate en que el filtro de 2026 va <em>afuera</em>: si lo pusieras dentro de la CTE, <code>lag</code> no vería 2025 y devolvería NULL. Da los mismos once crecimientos:</p>
+<pre><code class="language-sql">WITH mensual AS (
+    SELECT date_trunc('month', fecha)::date AS mes, sum(monto) AS venta
+    FROM ventas_detalle
+    WHERE estado = 'Entregado'
+    GROUP BY mes
+),
+con_anterior AS (
+    SELECT mes, venta, lag(venta, 12) OVER (ORDER BY mes) AS venta_hace_un_anio
+    FROM mensual
+)
+SELECT mes,
+       round(venta_hace_un_anio) AS venta_2025,
+       round(venta) AS venta_2026,
+       round(100 * (venta / venta_hace_un_anio - 1), 1) AS crecimiento_pct
+FROM con_anterior
+WHERE mes &gt;= '2026-01-01'
+ORDER BY mes;</code></pre>
+</details>
 </div>
 <div class="ejercicio">
 <p><span class="num-ej">P3.</span> ¿Qué porcentaje de la venta de cada mes de 2026 fue online? ¿Va en aumento?</p>
 <p class="chico"><strong>Control:</strong> entre 20,4% (enero) y 29,8% (septiembre). Para comparar, en todo 2025 fue 21,5%.</p>
+<details class="solucion"><summary>Solución explicada</summary>
+<p>Una fila por mes de 2026. <code>date_trunc('month', fecha)</code> convierte cualquier fecha en el primer día de su mes, así que sirve para agrupar por mes sin mezclar años.</p>
+<ol>
+<li>El numerador suma solo los canales distintos de Tienda, es decir, Web y App.</li>
+<li>El denominador es la venta total del mes.</li>
+</ol>
+<pre><code class="language-sql" data-ejecutar="filas=12">SELECT date_trunc('month', fecha)::date AS mes,
+       round(100 * sum(monto) FILTER (WHERE canal &lt;&gt; 'Tienda') / sum(monto), 1) AS online_pct
+FROM ventas_detalle
+WHERE estado = 'Entregado'
+  AND fecha &gt;= '2026-01-01'
+GROUP BY mes
+ORDER BY mes;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>mes</th><th class=num>online_pct</th></tr></thead><tbody><tr><td>2026-01-01</td><td class=num>20.4</td></tr><tr><td>2026-02-01</td><td class=num>23.6</td></tr><tr><td>2026-03-01</td><td class=num>23.0</td></tr><tr><td>2026-04-01</td><td class=num>24.6</td></tr><tr><td>2026-05-01</td><td class=num>24.1</td></tr><tr><td>2026-06-01</td><td class=num>25.7</td></tr><tr><td>2026-07-01</td><td class=num>26.1</td></tr><tr><td>2026-08-01</td><td class=num>21.8</td></tr><tr><td>2026-09-01</td><td class=num>29.8</td></tr><tr><td>2026-10-01</td><td class=num>23.9</td></tr><tr><td>2026-11-01</td><td class=num>27.5</td></tr></tbody></table></div><p class="pie-resultado">11 filas.</p></div><!--/resultado-->
+<p>¿Va en aumento? En general sí, pero no todos los meses: agosto baja a 21,8%. Lo honesto en el informe es decir que todos los meses de 2026 están cerca o por encima del 21,5% de 2025, y no que "sube todos los meses". La cifra de 2025 sale con la misma lógica:</p>
+<pre><code class="language-sql">SELECT round(100 * sum(monto) FILTER (WHERE canal &lt;&gt; 'Tienda') / sum(monto), 1) AS online_pct_2025
+FROM ventas_detalle
+WHERE estado = 'Entregado' AND fecha &lt; '2026-01-01';</code></pre>
+<p><strong>Otra forma:</strong> <code>FILTER</code> existe en PostgreSQL, pero no en MySQL ni en SQL Server. La versión que funciona en cualquier base usa <code>CASE</code> dentro de la suma, y da lo mismo:</p>
+<pre><code class="language-sql">sum(CASE WHEN canal &lt;&gt; 'Tienda' THEN monto ELSE 0 END) / sum(monto)</code></pre>
+</details>
 </div>
 
 <h3>B. Sucursales</h3>
@@ -77,58 +178,360 @@ docker compose exec -T db psql -U postgres -d tienda &lt; ~/Proyectos/analisis-v
 <p><span class="num-ej">P4.</span> Ranking de sucursales por venta en 2026 con su crecimiento contra 2025. ¿Cuáles caen?</p>
 <details class="pista"><summary>Pista</summary><p><code>rank() OVER (ORDER BY venta_2026 DESC)</code> sobre una CTE con las ventas de cada año. Puerto Montt no tiene 2025, así que su crecimiento queda NULL: explícalo en el informe.</p></details>
 <p class="chico"><strong>Control:</strong> la tienda online lidera con $176.963.204 (+35,6%). Caen Santiago Centro (−1,0%), Puente Alto (−7,1%) y Antofagasta (−7,1%).</p>
+<details class="solucion"><summary>Solución explicada</summary>
+<ol>
+<li>La CTE deja una fila por sucursal con dos sumas: 2025 de enero a noviembre (<code>fecha &lt; '2025-12-01'</code>) y 2026 completo, que ya llega solo hasta noviembre.</li>
+<li><code>rank() OVER (ORDER BY v2026 DESC)</code> numera las sucursales de mayor a menor venta. Si dos empataran, ambas tendrían el mismo puesto.</li>
+<li>Puerto Montt no tiene 2025, así que <code>v2025</code> es NULL, y cualquier operación con NULL da NULL. No es un error de la consulta: en el informe se explica que abrió en marzo de 2026.</li>
+</ol>
+<pre><code class="language-sql" data-ejecutar>WITH por_sucursal AS (
+    SELECT sucursal,
+           sum(monto) FILTER (WHERE fecha &lt; '2025-12-01')  AS v2025,
+           sum(monto) FILTER (WHERE fecha &gt;= '2026-01-01') AS v2026
+    FROM ventas_detalle
+    WHERE estado = 'Entregado'
+    GROUP BY sucursal
+)
+SELECT rank() OVER (ORDER BY v2026 DESC) AS puesto,
+       sucursal,
+       round(v2026) AS venta_2026,
+       round(100 * (v2026 / v2025 - 1), 1) AS crecimiento_pct
+FROM por_sucursal
+ORDER BY puesto;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>puesto</th><th>sucursal</th><th class=num>venta_2026</th><th class=num>crecimiento_pct</th></tr></thead><tbody><tr><td class=num>1</td><td>Copihue Online</td><td class=num>176963204</td><td class=num>35.6</td></tr><tr><td class=num>2</td><td>Copihue Santiago Centro</td><td class=num>89992567</td><td class=num>-1.0</td></tr><tr><td class=num>3</td><td>Copihue Maipú</td><td class=num>74709673</td><td class=num>5.4</td></tr><tr><td class=num>4</td><td>Copihue Viña del Mar</td><td class=num>73939348</td><td class=num>9.5</td></tr><tr><td class=num>5</td><td>Copihue Puente Alto</td><td class=num>66032979</td><td class=num>-7.1</td></tr><tr><td class=num>6</td><td>Copihue Concepción</td><td class=num>60810291</td><td class=num>9.2</td></tr><tr><td class=num>7</td><td>Copihue Temuco</td><td class=num>50679309</td><td class=num>19.0</td></tr><tr><td class=num>8</td><td>Copihue Antofagasta</td><td class=num>47085058</td><td class=num>-7.1</td></tr><tr><td class=num>9</td><td>Copihue La Serena</td><td class=num>45848758</td><td class=num>1.6</td></tr><tr><td class=num>10</td><td>Copihue Puerto Montt</td><td class=num>28912423</td><td class=num><span class="nulo">NULL</span></td></tr></tbody></table></div><p class="pie-resultado">10 filas.</p></div><!--/resultado-->
+<p><strong>Otra forma:</strong> una CTE por año y un <code>LEFT JOIN</code> entre ellas. Tiene que ser <code>LEFT</code>: con un <code>JOIN</code> normal, Puerto Montt desaparece del ranking porque no tiene fila en 2025. Da el mismo resultado:</p>
+<pre><code class="language-sql">WITH v2026 AS (
+    SELECT sucursal, sum(monto) AS venta
+    FROM ventas_detalle
+    WHERE estado = 'Entregado' AND fecha &gt;= '2026-01-01'
+    GROUP BY sucursal
+),
+v2025 AS (
+    SELECT sucursal, sum(monto) AS venta
+    FROM ventas_detalle
+    WHERE estado = 'Entregado' AND fecha &gt;= '2025-01-01' AND fecha &lt; '2025-12-01'
+    GROUP BY sucursal
+)
+SELECT rank() OVER (ORDER BY a.venta DESC) AS puesto,
+       a.sucursal,
+       round(a.venta) AS venta_2026,
+       round(100 * (a.venta / b.venta - 1), 1) AS crecimiento_pct
+FROM v2026 a
+LEFT JOIN v2025 b ON b.sucursal = a.sucursal
+ORDER BY puesto;</code></pre>
+</details>
 </div>
 <div class="ejercicio">
 <p><span class="num-ej">P5.</span> Cumplimiento de metas acumulado de enero a noviembre de 2026 por sucursal.</p>
 <details class="pista"><summary>Pista</summary><p>Agrega la venta por sucursal y mes en una CTE y recién después únela con <code>metas</code>. Si unes primero, la meta se multiplica (página 4).</p></details>
 <p class="chico"><strong>Control:</strong> seis sucursales bajo la meta. Puerto Montt llega a 34,8% y Temuco es la mejor con 109,9%.</p>
+<details class="solucion"><summary>Solución explicada</summary>
+<ol>
+<li>La CTE <code>venta_mes</code> calcula la venta de cada sucursal en cada mes de 2026. Usa <code>date_trunc</code> porque en <code>metas</code> el mes está guardado como su primer día (2026-11-01).</li>
+<li>Recién ahí se une con <code>metas</code> por sucursal y mes: cada meta encuentra una sola fila de venta.</li>
+<li>Se agrupa por sucursal para acumular los once meses, y el cumplimiento es venta sobre meta.</li>
+</ol>
+<pre><code class="language-sql" data-ejecutar>WITH venta_mes AS (
+    SELECT sucursal_id, date_trunc('month', fecha)::date AS mes, sum(monto) AS venta
+    FROM ventas_detalle
+    WHERE estado = 'Entregado' AND fecha &gt;= '2026-01-01'
+    GROUP BY sucursal_id, mes
+)
+SELECT s.nombre,
+       sum(m.meta_venta) AS meta,
+       round(sum(vm.venta)) AS venta,
+       round(100 * sum(vm.venta) / sum(m.meta_venta), 1) AS cumplimiento_pct
+FROM metas m
+JOIN venta_mes vm ON vm.sucursal_id = m.sucursal_id AND vm.mes = m.mes
+JOIN sucursales s ON s.sucursal_id = m.sucursal_id
+GROUP BY s.nombre
+ORDER BY cumplimiento_pct;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>nombre</th><th class=num>meta</th><th class=num>venta</th><th class=num>cumplimiento_pct</th></tr></thead><tbody><tr><td>Copihue Puerto Montt</td><td class=num>83000000</td><td class=num>28912423</td><td class=num>34.8</td></tr><tr><td>Copihue Antofagasta</td><td class=num>54800000</td><td class=num>47085058</td><td class=num>85.9</td></tr><tr><td>Copihue Puente Alto</td><td class=num>76800000</td><td class=num>66032979</td><td class=num>86.0</td></tr><tr><td>Copihue Santiago Centro</td><td class=num>98100000</td><td class=num>89992567</td><td class=num>91.7</td></tr><tr><td>Copihue La Serena</td><td class=num>48700000</td><td class=num>45848758</td><td class=num>94.1</td></tr><tr><td>Copihue Maipú</td><td class=num>76700000</td><td class=num>74709673</td><td class=num>97.4</td></tr><tr><td>Copihue Concepción</td><td class=num>60100000</td><td class=num>60810291</td><td class=num>101.2</td></tr><tr><td>Copihue Viña del Mar</td><td class=num>72800000</td><td class=num>73939348</td><td class=num>101.6</td></tr><tr><td>Copihue Online</td><td class=num>163300000</td><td class=num>176963204</td><td class=num>108.4</td></tr><tr><td>Copihue Temuco</td><td class=num>46100000</td><td class=num>50679309</td><td class=num>109.9</td></tr></tbody></table></div><p class="pie-resultado">10 filas.</p></div><!--/resultado-->
+<p><strong>Por qué agregar antes de unir.</strong> Si unes <code>metas</code> directo con <code>ventas_detalle</code>, cada meta se repite una vez por cada producto vendido ese mes. La meta acumulada de Temuco sale $6.562.200.000 en vez de $46.100.000, y el cumplimiento se va a casi cero. Cuando un total se infla así, casi siempre hay un JOIN que multiplica filas.</p>
+<p>Un detalle: el <code>JOIN</code> con <code>venta_mes</code> deja fuera diciembre, que tiene meta pero todavía no tiene ventas. Aquí es justo lo que queremos (enero a noviembre), pero depende de que ninguna sucursal tenga un mes sin ventas.</p>
+<p><strong>Otra forma, más explícita:</strong> filtrar el periodo en <code>metas</code> y usar <code>LEFT JOIN</code> con <code>coalesce</code>, para que un mes sin ventas cuente como cero en vez de desaparecer. Da el mismo resultado:</p>
+<pre><code class="language-sql">SELECT s.nombre,
+       sum(m.meta_venta) AS meta,
+       round(sum(coalesce(vm.venta, 0))) AS venta,
+       round(100 * sum(coalesce(vm.venta, 0)) / sum(m.meta_venta), 1) AS cumplimiento_pct
+FROM metas m
+JOIN sucursales s ON s.sucursal_id = m.sucursal_id
+LEFT JOIN venta_mes vm ON vm.sucursal_id = m.sucursal_id AND vm.mes = m.mes
+WHERE m.mes BETWEEN '2026-01-01' AND '2026-11-01'
+GROUP BY s.nombre
+ORDER BY cumplimiento_pct;</code></pre>
+<p class="chico">Va con la misma CTE <code>venta_mes</code> de arriba.</p>
+</details>
 </div>
 <div class="ejercicio">
 <p><span class="num-ej">P6.</span> Investiga Antofagasta. Primero mira su venta mensual de 2025 y 2026 para ver desde cuándo cae. Después, en ese periodo, compara pedidos y ticket promedio entre ambos años. ¿Cae porque llega menos gente o porque cada persona gasta menos?</p>
 <details class="pista"><summary>Pista</summary><p>Venta = pedidos × ticket promedio. Si los pedidos bajan y el ticket se mantiene o sube, el problema es de tráfico (competencia, ubicación, horarios), no de precios.</p></details>
 <p class="chico"><strong>Control:</strong> la caída empieza en marzo. De marzo a noviembre los pedidos bajan de 633 a 512 y el ticket sube de $68.720 a $72.744.</p>
+<details class="solucion"><summary>Solución explicada</summary>
+<p><strong>Primero, desde cuándo cae.</strong> La misma idea de P2, filtrada a Antofagasta:</p>
+<pre><code class="language-sql" data-ejecutar="filas=12">SELECT extract(month FROM fecha) AS mes,
+       round(sum(monto) FILTER (WHERE fecha &lt; '2026-01-01'))  AS venta_2025,
+       round(sum(monto) FILTER (WHERE fecha &gt;= '2026-01-01')) AS venta_2026
+FROM ventas_detalle
+WHERE estado = 'Entregado'
+  AND sucursal = 'Copihue Antofagasta'
+  AND extract(month FROM fecha) &lt;= 11
+GROUP BY mes
+ORDER BY mes;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>mes</th><th class=num>venta_2025</th><th class=num>venta_2026</th></tr></thead><tbody><tr><td class=num>1</td><td class=num>4422449</td><td class=num>5547728</td></tr><tr><td class=num>2</td><td class=num>2765927</td><td class=num>4292280</td></tr><tr><td class=num>3</td><td class=num>4730863</td><td class=num>3156243</td></tr><tr><td class=num>4</td><td class=num>3964971</td><td class=num>4758624</td></tr><tr><td class=num>5</td><td class=num>5054566</td><td class=num>4613324</td></tr><tr><td class=num>6</td><td class=num>5433992</td><td class=num>5376005</td></tr><tr><td class=num>7</td><td class=num>4994163</td><td class=num>3878930</td></tr><tr><td class=num>8</td><td class=num>3946289</td><td class=num>4153558</td></tr><tr><td class=num>9</td><td class=num>4544680</td><td class=num>2501983</td></tr><tr><td class=num>10</td><td class=num>4397857</td><td class=num>3876710</td></tr><tr><td class=num>11</td><td class=num>6432250</td><td class=num>4929675</td></tr></tbody></table></div><p class="pie-resultado">11 filas.</p></div><!--/resultado-->
+<p>Enero y febrero de 2026 venden más que en 2025; desde marzo, siete de los nueve meses venden menos (solo abril y agosto se salvan). Por eso la comparación siguiente usa marzo a noviembre: si incluyeras enero y febrero, los meses buenos esconderían parte de la caída.</p>
+<p><strong>Después, pedidos contra ticket</strong> en ese periodo:</p>
+<pre><code class="language-sql" data-ejecutar>SELECT extract(year FROM fecha) AS anio,
+       count(DISTINCT pedido_id) AS pedidos,
+       round(sum(monto)) AS venta,
+       round(sum(monto) / count(DISTINCT pedido_id)) AS ticket_promedio
+FROM ventas_detalle
+WHERE estado = 'Entregado'
+  AND sucursal = 'Copihue Antofagasta'
+  AND extract(month FROM fecha) BETWEEN 3 AND 11
+GROUP BY anio
+ORDER BY anio;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>anio</th><th class=num>pedidos</th><th class=num>venta</th><th class=num>ticket_promedio</th></tr></thead><tbody><tr><td class=num>2025</td><td class=num>633</td><td class=num>43499629</td><td class=num>68720</td></tr><tr><td class=num>2026</td><td class=num>512</td><td class=num>37245050</td><td class=num>72744</td></tr></tbody></table></div><p class="pie-resultado">2 filas.</p></div><!--/resultado-->
+<p><strong>Cómo se lee.</strong> Venta = pedidos × ticket. Los pedidos bajan 19% (512 / 633 − 1) y el ticket sube 6%: llega menos gente, pero cada persona gasta un poco más. Es un problema de tráfico (competencia, acceso, horarios), no de precios. Esa frase, con esos dos números, es la que va al informe.</p>
+</details>
 </div>
 
 <h3>C. Productos</h3>
 <div class="ejercicio">
 <p><span class="num-ej">P7.</span> Los 10 productos con más venta en 2026, con su margen en pesos y en porcentaje.</p>
 <p class="chico"><strong>Control:</strong> el primero es la Sierra circular 1400W, con $44.800.599.</p>
+<details class="solucion"><summary>Solución explicada</summary>
+<ol>
+<li>Una fila por producto: se agrupa por <code>producto</code> y también por <code>categoria</code>, para poder mostrarla. Como cada producto tiene una sola categoría, agregarla al <code>GROUP BY</code> no separa ningún grupo.</li>
+<li>El margen en pesos es <code>sum(monto - costo)</code>, y en porcentaje se divide por la venta.</li>
+<li><code>ORDER BY venta DESC LIMIT 10</code> deja los diez primeros.</li>
+</ol>
+<pre><code class="language-sql" data-ejecutar>SELECT producto,
+       categoria,
+       round(sum(monto)) AS venta,
+       round(sum(monto - costo)) AS margen,
+       round(100 * sum(monto - costo) / sum(monto), 1) AS margen_pct
+FROM ventas_detalle
+WHERE estado = 'Entregado' AND fecha &gt;= '2026-01-01'
+GROUP BY producto, categoria
+ORDER BY venta DESC
+LIMIT 10;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>producto</th><th>categoria</th><th class=num>venta</th><th class=num>margen</th><th class=num>margen_pct</th></tr></thead><tbody><tr><td>Sierra circular 1400W</td><td>Herramientas</td><td class=num>44800599</td><td class=num>15763879</td><td class=num>35.2</td></tr><tr><td>Diferencial 25A</td><td>Electricidad</td><td class=num>30531533</td><td class=num>12646513</td><td class=num>41.4</td></tr><tr><td>Desmalezadora eléctrica 500W</td><td>Jardín</td><td class=num>29786542</td><td class=num>12199822</td><td class=num>41.0</td></tr><tr><td>Rotomartillo SDS 800W</td><td>Herramientas</td><td class=num>26022398</td><td class=num>8724468</td><td class=num>33.5</td></tr><tr><td>Enchufe con USB</td><td>Electricidad</td><td class=num>21916721</td><td class=num>10709051</td><td class=num>48.9</td></tr><tr><td>Estufa a parafina</td><td>Electrohogar</td><td class=num>19662815</td><td class=num>4853335</td><td class=num>24.7</td></tr><tr><td>Monomando cocina</td><td>Gasfitería</td><td class=num>17823543</td><td class=num>7179383</td><td class=num>40.3</td></tr><tr><td>Cable eléctrico 1,5 mm rollo 100 m</td><td>Electricidad</td><td class=num>15480315</td><td class=num>7069875</td><td class=num>45.7</td></tr><tr><td>Aspiradora 1200W</td><td>Electrohogar</td><td class=num>15410074</td><td class=num>4494924</td><td class=num>29.2</td></tr><tr><td>Martillo carpintero 16 oz</td><td>Herramientas</td><td class=num>15095559</td><td class=num>5372859</td><td class=num>35.6</td></tr></tbody></table></div><p class="pie-resultado">10 filas.</p></div><!--/resultado-->
+<p>Fíjate en los dos productos de Electrohogar del top 10: venden mucho, pero con márgenes de 24,7% y 29,2%, bajo el resto. Es la primera pista del margen bajo de esa categoría.</p>
+<p><strong>Otra forma:</strong> si el décimo y el undécimo vendieran exactamente lo mismo, <code>LIMIT 10</code> cortaría uno al azar. <code>FETCH FIRST 10 ROWS WITH TIES</code> (en vez de <code>LIMIT 10</code>) incluye a todos los empatados. Aquí no hay empates, así que da los mismos diez.</p>
+</details>
 </div>
 <div class="ejercicio">
 <p><span class="num-ej">P8.</span> ¿Hay líneas vendidas bajo el costo? ¿Cuántas, cuánto se perdió y en qué fechas se concentran?</p>
 <details class="pista"><summary>Pista</summary><p>Filtra <code>monto &lt; costo</code> y agrupa por fecha. Mira qué tienen en común las fechas con más pérdida.</p></details>
 <p class="chico"><strong>Control:</strong> el peor día es el 2 de junio de 2025, con $22.716 de pérdida en 9 líneas. Casi todo se concentra en los eventos de descuento de junio y en Black Friday.</p>
+<details class="solucion"><summary>Solución explicada</summary>
+<p>La pregunta tiene tres partes, y conviene responderlas con dos consultas. Primero, cuántas líneas y cuánto se perdió en total:</p>
+<pre><code class="language-sql" data-ejecutar>SELECT count(*) AS lineas_bajo_costo,
+       round(sum(costo - monto)) AS perdida_total
+FROM ventas_detalle
+WHERE estado = 'Entregado' AND monto &lt; costo;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>lineas_bajo_costo</th><th class=num>perdida_total</th></tr></thead><tbody><tr><td class=num>61</td><td class=num>88822</td></tr></tbody></table></div><p class="pie-resultado">1 fila.</p></div><!--/resultado-->
+<p>Después, en qué fechas. La pérdida de una línea es <code>costo - monto</code> (positiva cuando se vendió bajo el costo); se agrupa por fecha y se ordena de mayor a menor:</p>
+<pre><code class="language-sql" data-ejecutar>SELECT fecha,
+       count(*) AS lineas_con_perdida,
+       round(sum(costo - monto)) AS perdida
+FROM ventas_detalle
+WHERE estado = 'Entregado' AND monto &lt; costo
+GROUP BY fecha
+ORDER BY perdida DESC
+LIMIT 8;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>fecha</th><th class=num>lineas_con_perdida</th><th class=num>perdida</th></tr></thead><tbody><tr><td>2025-06-02</td><td class=num>9</td><td class=num>22716</td></tr><tr><td>2025-06-03</td><td class=num>12</td><td class=num>18082</td></tr><tr><td>2025-06-04</td><td class=num>5</td><td class=num>14011</td></tr><tr><td>2026-06-03</td><td class=num>7</td><td class=num>13545</td></tr><tr><td>2025-11-28</td><td class=num>4</td><td class=num>4323</td></tr><tr><td>2025-11-29</td><td class=num>5</td><td class=num>4219</td></tr><tr><td>2026-06-02</td><td class=num>1</td><td class=num>3088</td></tr><tr><td>2026-06-01</td><td class=num>2</td><td class=num>2865</td></tr></tbody></table></div><p class="pie-resultado">8 filas.</p></div><!--/resultado-->
+<p><strong>Cómo se lee.</strong> Las fechas son los primeros días de junio y el fin de semana de Black Friday: los eventos con descuentos de 30%. Un producto con margen menor a 30% vendido con 30% de descuento queda bajo el costo. En pesos la pérdida es chica comparada con la venta, pero muestra una regla de descuentos mal diseñada, y esa es la recomendación del informe: excluir de esos eventos los productos de bajo margen.</p>
+<p><strong>Otra forma de ver la concentración:</strong> agrupar por <code>date_trunc('month', fecha)</code> en vez de por fecha. Junio de 2025 y de 2026 y noviembre de ambos años suman casi toda la pérdida.</p>
+</details>
 </div>
 <div class="ejercicio">
 <p><span class="num-ej">P9.</span> Muestra la estacionalidad de la subcategoría Climatización: unidades vendidas por mes de calefacción y de ventilación.</p>
-<p class="chico"><strong>Control:</strong> la calefacción tiene su máximo en junio (342 unidades en los dos años). La ventilación se vende sobre todo de noviembre a enero.</p>
+<p class="chico"><strong>Control:</strong> la calefacción tiene su máximo en junio (475 unidades en los dos años). La ventilación casi no se vende de abril a agosto y tiene su peak de noviembre a enero.</p>
+<details class="solucion"><summary>Solución explicada</summary>
+<p><strong>Antes de clasificar, mira qué hay.</strong> La pregunta pide separar calefacción de ventilación, pero la base no tiene esa columna. Lo primero es ver los productos de la subcategoría:</p>
+<pre><code class="language-sql" data-ejecutar>SELECT DISTINCT producto
+FROM ventas_detalle
+WHERE subcategoria = 'Climatización'
+ORDER BY producto;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>producto</th></tr></thead><tbody><tr><td>Calefactor eléctrico 2000W</td></tr><tr><td>Estufa a gas licuado</td></tr><tr><td>Estufa a parafina</td></tr><tr><td>Panel calefactor</td></tr><tr><td>Termoventilador</td></tr><tr><td>Ventilador de pie 40 cm</td></tr><tr><td>Ventilador de torre</td></tr></tbody></table></div><p class="pie-resultado">7 filas.</p></div><!--/resultado-->
+<p>Hay una trampa: "Termoventilador" contiene la palabra "ventilador", pero es una estufa. Si filtras con <code>ILIKE '%ventilador%'</code> lo cuentas como ventilación, y la ventilación aparece vendiéndose en invierno. Lo correcto es tomar los que <em>empiezan</em> con "Ventilador":</p>
+<pre><code class="language-sql" data-ejecutar="filas=12">SELECT extract(month FROM fecha) AS mes,
+       sum(cantidad) FILTER (WHERE producto ILIKE 'ventilador%')     AS ventilacion,
+       sum(cantidad) FILTER (WHERE producto NOT ILIKE 'ventilador%') AS calefaccion
+FROM ventas_detalle
+WHERE estado = 'Entregado' AND subcategoria = 'Climatización'
+GROUP BY mes
+ORDER BY mes;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>mes</th><th class=num>ventilacion</th><th class=num>calefaccion</th></tr></thead><tbody><tr><td class=num>1</td><td class=num>151</td><td class=num>24</td></tr><tr><td class=num>2</td><td class=num>88</td><td class=num>11</td></tr><tr><td class=num>3</td><td class=num>59</td><td class=num>43</td></tr><tr><td class=num>4</td><td class=num>13</td><td class=num>147</td></tr><tr><td class=num>5</td><td class=num>7</td><td class=num>328</td></tr><tr><td class=num>6</td><td class=num>15</td><td class=num>475</td></tr><tr><td class=num>7</td><td class=num>9</td><td class=num>384</td></tr><tr><td class=num>8</td><td class=num>11</td><td class=num>296</td></tr><tr><td class=num>9</td><td class=num>28</td><td class=num>103</td></tr><tr><td class=num>10</td><td class=num>75</td><td class=num>39</td></tr><tr><td class=num>11</td><td class=num>165</td><td class=num>28</td></tr><tr><td class=num>12</td><td class=num>144</td><td class=num>22</td></tr></tbody></table></div><p class="pie-resultado">12 filas.</p></div><!--/resultado-->
+<p>Se agrupa por número de mes sin separar años, para ver el patrón de la temporada con más datos. En el informe, este resultado se entiende mejor como un gráfico de dos líneas que como tabla.</p>
+<p><strong>Otra forma:</strong> nombrar los productos uno por uno con <code>producto IN ('Ventilador de pie 40 cm', 'Ventilador de torre')</code>. Es más largo, pero no se equivoca si mañana aparece un producto con un nombre parecido. En una empresa, lo mejor sería pedir que la clasificación exista como columna en la tabla de productos.</p>
+</details>
 </div>
 
 <h3>D. Clientes</h3>
 <div class="ejercicio">
 <p><span class="num-ej">P10.</span> Compara empresas y personas en 2026: clientes, venta, ticket promedio y pedidos por cliente.</p>
 <p class="chico"><strong>Control:</strong> 260 empresas compraron $322.705.144 (45% de la venta) con un ticket de $130.491.</p>
+<details class="solucion"><summary>Solución explicada</summary>
+<ol>
+<li>El segmento (Empresa o Persona) está en la tabla <code>clientes</code>, así que se une por <code>cliente_id</code>.</li>
+<li>Una fila por segmento. Los clientes y los pedidos se cuentan con <code>DISTINCT</code>, porque cada uno aparece en muchas filas.</li>
+<li>Pedidos por cliente es una división de dos conteos enteros. Sin <code>::numeric</code>, PostgreSQL hace división entera y 9,5 se convierte en 9.</li>
+</ol>
+<pre><code class="language-sql" data-ejecutar>SELECT c.segmento,
+       count(DISTINCT vd.cliente_id) AS clientes,
+       round(sum(vd.monto)) AS venta,
+       round(sum(vd.monto) / count(DISTINCT vd.pedido_id)) AS ticket_promedio,
+       round(count(DISTINCT vd.pedido_id)::numeric / count(DISTINCT vd.cliente_id), 1) AS pedidos_por_cliente
+FROM ventas_detalle vd
+JOIN clientes c ON c.cliente_id = vd.cliente_id
+WHERE vd.estado = 'Entregado' AND vd.fecha &gt;= '2026-01-01'
+GROUP BY c.segmento;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>segmento</th><th class=num>clientes</th><th class=num>venta</th><th class=num>ticket_promedio</th><th class=num>pedidos_por_cliente</th></tr></thead><tbody><tr><td>Empresa</td><td class=num>260</td><td class=num>322705144</td><td class=num>130491</td><td class=num>9.5</td></tr><tr><td>Persona</td><td class=num>2071</td><td class=num>392268464</td><td class=num>50550</td><td class=num>3.7</td></tr></tbody></table></div><p class="pie-resultado">2 filas.</p></div><!--/resultado-->
+<p><strong>Cómo se lee.</strong> Las empresas son el 11% de los clientes, pero hacen el 45% de la venta: compran 2,6 veces más seguido que las personas y gastan 2,6 veces más por pedido. Perder una empresa duele mucho más que perder una persona, y eso conecta con las dos preguntas siguientes.</p>
+</details>
 </div>
 <div class="ejercicio">
 <p><span class="num-ej">P11.</span> ¿Cuántos clientes compraron en 2025 y no volvieron en 2026? ¿Cuánto nos compraban?</p>
 <p class="chico"><strong>Control:</strong> 267 clientes, que en 2025 compraron $28.222.757.</p>
+<details class="solucion"><summary>Solución explicada</summary>
+<ol>
+<li>Una CTE con lo que compró cada cliente en 2025.</li>
+<li>Otra con la lista de clientes que compraron en 2026.</li>
+<li>Se cuentan los de la primera que no están en la segunda.</li>
+</ol>
+<pre><code class="language-sql" data-ejecutar>WITH c2025 AS (
+    SELECT cliente_id, sum(monto) AS venta
+    FROM ventas_detalle
+    WHERE estado = 'Entregado' AND fecha &lt; '2026-01-01'
+    GROUP BY cliente_id
+),
+c2026 AS (
+    SELECT DISTINCT cliente_id
+    FROM ventas_detalle
+    WHERE estado = 'Entregado' AND fecha &gt;= '2026-01-01'
+)
+SELECT count(*) AS clientes_perdidos,
+       round(sum(venta)) AS venta_2025_de_esos_clientes
+FROM c2025
+WHERE cliente_id NOT IN (SELECT cliente_id FROM c2026);</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>clientes_perdidos</th><th class=num>venta_2025_de_esos_clientes</th></tr></thead><tbody><tr><td class=num>267</td><td class=num>28222757</td></tr></tbody></table></div><p class="pie-resultado">1 fila.</p></div><!--/resultado-->
+<p><strong>Ojo con <code>NOT IN</code>.</strong> Si la subconsulta devolviera aunque sea un NULL, <code>NOT IN</code> no devolvería ninguna fila: SQL no puede asegurar que un valor sea distinto de un desconocido. Aquí funciona porque ninguna venta tiene <code>cliente_id</code> vacío, pero es un error clásico de entrevista.</p>
+<p><strong>Otra forma, la más segura:</strong> <code>NOT EXISTS</code>, que no tiene ese problema con los NULL. Da los mismos 267 clientes:</p>
+<pre><code class="language-sql">SELECT count(*) AS clientes_perdidos, round(sum(venta)) AS venta_2025
+FROM c2025 c
+WHERE NOT EXISTS (
+    SELECT 1 FROM ventas_detalle v
+    WHERE v.cliente_id = c.cliente_id
+      AND v.estado = 'Entregado' AND v.fecha &gt;= '2026-01-01'
+);</code></pre>
+<p class="chico">Va con la misma CTE <code>c2025</code>. Una tercera forma es <code>LEFT JOIN c2026</code> y quedarse con las filas donde el lado derecho es NULL.</p>
+</details>
 </div>
 <div class="ejercicio">
 <p><span class="num-ej">P12.</span> ¿Qué porcentaje de los clientes hace el 80% de la venta de 2026?</p>
 <details class="pista"><summary>Pista</summary><p>Ordena a los clientes de mayor a menor venta, calcula el porcentaje acumulado con <code>sum(venta) OVER (ORDER BY venta DESC ROWS UNBOUNDED PRECEDING) / sum(venta) OVER ()</code> y busca el primer puesto que llega a 0,8. Es el análisis de Pareto, la regla del 80/20.</p></details>
 <p class="chico"><strong>Control:</strong> 809 de 2.331 clientes, es decir, el 34,7%.</p>
+<details class="solucion"><summary>Solución explicada</summary>
+<ol>
+<li>La CTE <code>gasto</code> deja una fila por cliente con su venta de 2026.</li>
+<li>La CTE <code>acumulado</code> ordena a los clientes de mayor a menor venta y agrega tres columnas con funciones de ventana: el puesto de cada uno (<code>row_number</code>), la proporción acumulada de la venta hasta ese puesto, y el total de clientes (<code>count(*) OVER ()</code>, que con la ventana vacía cuenta todas las filas).</li>
+<li>La consulta final busca el primer puesto en que la proporción acumulada llega a 0,8.</li>
+</ol>
+<pre><code class="language-sql" data-ejecutar>WITH gasto AS (
+    SELECT cliente_id, sum(monto) AS venta
+    FROM ventas_detalle
+    WHERE estado = 'Entregado' AND fecha &gt;= '2026-01-01'
+    GROUP BY cliente_id
+),
+acumulado AS (
+    SELECT row_number() OVER (ORDER BY venta DESC) AS puesto,
+           sum(venta) OVER (ORDER BY venta DESC ROWS UNBOUNDED PRECEDING) / sum(venta) OVER () AS pct_acumulado,
+           count(*) OVER () AS total
+    FROM gasto
+)
+SELECT min(puesto) AS clientes_que_hacen_el_80,
+       max(total) AS clientes_con_compras,
+       round(100.0 * min(puesto) / max(total), 1) AS pct_de_clientes
+FROM acumulado
+WHERE pct_acumulado &gt;= 0.8;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>clientes_que_hacen_el_80</th><th class=num>clientes_con_compras</th><th class=num>pct_de_clientes</th></tr></thead><tbody><tr><td class=num>809</td><td class=num>2331</td><td class=num>34.7</td></tr></tbody></table></div><p class="pie-resultado">1 fila.</p></div><!--/resultado-->
+<p><strong>Por qué <code>ROWS UNBOUNDED PRECEDING</code>.</strong> Con <code>ORDER BY</code>, una suma de ventana acumula desde la primera fila hasta la actual. Pero si no dices <code>ROWS</code>, PostgreSQL usa <code>RANGE</code>, que trata como una sola a las filas con el mismo valor: dos clientes con la misma venta recibirían el mismo acumulado. Con <code>ROWS</code>, cada fila suma exactamente hasta ella.</p>
+<p><strong>Por qué hacen falta dos pasos.</strong> No se puede filtrar una función de ventana en el <code>WHERE</code> de la misma consulta (PostgreSQL responde <code>window functions are not allowed in WHERE</code>): se calcula en una CTE y se filtra afuera.</p>
+<p><strong>Cómo se lee.</strong> No es un 80/20 extremo: hace falta un tercio de los clientes para llegar al 80% de la venta. La venta está repartida, aunque las empresas pesan mucho, como viste en P10.</p>
+</details>
 </div>
 
 <h3>E. Operación</h3>
 <div class="ejercicio">
 <p><span class="num-ej">P13.</span> Porcentaje de pedidos cancelados y devueltos por canal en 2026.</p>
 <p class="chico"><strong>Control:</strong> la web cancela 6,1% y la tienda física 3,1%.</p>
+<details class="solucion"><summary>Solución explicada</summary>
+<ol>
+<li>Aquí se cuentan pedidos, no productos, así que la tabla es <code>pedidos</code>, con una fila por pedido. En <code>ventas_detalle</code>, un pedido de cinco productos pesaría cinco veces.</li>
+<li>Una fila por canal, con todos los estados (para calcular la tasa hacen falta todos los pedidos, no solo los entregados).</li>
+<li><code>count(*) FILTER (WHERE estado = 'Cancelado')</code> cuenta solo los cancelados. Se multiplica por <code>100.0</code> para que la división no sea entera.</li>
+</ol>
+<pre><code class="language-sql" data-ejecutar>SELECT canal,
+       count(*) AS pedidos,
+       round(100.0 * count(*) FILTER (WHERE estado = 'Cancelado') / count(*), 1) AS cancelados_pct,
+       round(100.0 * count(*) FILTER (WHERE estado = 'Devuelto') / count(*), 1) AS devueltos_pct
+FROM pedidos
+WHERE fecha &gt;= '2026-01-01'
+GROUP BY canal
+ORDER BY canal;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>canal</th><th class=num>pedidos</th><th class=num>cancelados_pct</th><th class=num>devueltos_pct</th></tr></thead><tbody><tr><td>App</td><td class=num>1364</td><td class=num>5.6</td><td class=num>3.6</td></tr><tr><td>Tienda</td><td class=num>8237</td><td class=num>3.1</td><td class=num>3.4</td></tr><tr><td>Web</td><td class=num>1440</td><td class=num>6.1</td><td class=num>4.1</td></tr></tbody></table></div><p class="pie-resultado">3 filas.</p></div><!--/resultado-->
+<p><strong>Cómo se lee.</strong> Los canales digitales cancelan y devuelven más que la tienda física, lo que es normal en el comercio en línea: quien compra en la tienda ya vio el producto. Una recomendación posible es revisar por qué se cancelan los pedidos de la web (stock, plazos de despacho, medios de pago).</p>
+</details>
 </div>
 <div class="ejercicio">
 <p><span class="num-ej">P14.</span> En las tiendas físicas, ¿cuántos pedidos llegan en promedio cada día de la semana? Sirve para planificar turnos.</p>
 <details class="pista"><summary>Pista</summary><p>Primero cuenta pedidos por fecha y después promedia por día de la semana. Si promedias directo sobre los pedidos obtienes otra cosa.</p></details>
 <p class="chico"><strong>Control:</strong> el sábado llegan 34,4 pedidos por día en promedio y el lunes 20,1.</p>
+<details class="solucion"><summary>Solución explicada</summary>
+<ol>
+<li>La CTE <code>por_dia</code> cuenta los pedidos de tienda de cada fecha de 2026: una fila por día.</li>
+<li>La consulta de afuera agrupa esos días por día de la semana y promedia. <code>extract(isodow FROM fecha)</code> da 1 para el lunes y 7 para el domingo.</li>
+</ol>
+<pre><code class="language-sql" data-ejecutar>WITH por_dia AS (
+    SELECT fecha, count(*) AS pedidos
+    FROM pedidos
+    WHERE canal = 'Tienda' AND fecha &gt;= '2026-01-01'
+    GROUP BY fecha
+)
+SELECT extract(isodow FROM fecha) AS dia_semana,
+       round(avg(pedidos), 1) AS pedidos_promedio_por_dia
+FROM por_dia
+GROUP BY dia_semana
+ORDER BY dia_semana;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th class=num>dia_semana</th><th class=num>pedidos_promedio_por_dia</th></tr></thead><tbody><tr><td class=num>1</td><td class=num>20.1</td></tr><tr><td class=num>2</td><td class=num>22.4</td></tr><tr><td class=num>3</td><td class=num>22.6</td></tr><tr><td class=num>4</td><td class=num>23.0</td></tr><tr><td class=num>5</td><td class=num>27.0</td></tr><tr><td class=num>6</td><td class=num>34.4</td></tr><tr><td class=num>7</td><td class=num>25.4</td></tr></tbody></table></div><p class="pie-resultado">7 filas.</p></div><!--/resultado-->
+<p><strong>Por qué en dos pasos.</strong> Si cuentas los pedidos por día de la semana directamente, obtienes el total del año: 965 pedidos los lunes. Para el promedio hay que dividir por cuántos lunes hubo (48). La CTE hace exactamente eso.</p>
+<p><strong>Un detalle con criterio.</strong> Faltan cuatro días sin ningún pedido en tienda: el 1 de enero, el 1 de mayo y el 18 y 19 de septiembre. Son feriados irrenunciables, en que el comercio cierra. Como no aparecen en <code>por_dia</code>, el promedio es por día abierto, que es lo que sirve para planificar turnos. Si una tienda tuviera días sin ventas estando abierta, habría que agregarlos con cero (con <code>generate_series</code>) para no inflar el promedio.</p>
+<p><strong>Otras formas:</strong> <code>round(count(*)::numeric / count(DISTINCT fecha), 1)</code> agrupando directo la tabla <code>pedidos</code> por día de la semana da el mismo resultado en una sola consulta. Y para mostrar el nombre del día en vez del número:</p>
+<pre><code class="language-sql">(ARRAY['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'])[extract(isodow FROM fecha)::int] AS dia</code></pre>
+</details>
 </div>
+
+<h2 id="atascos">Si algo falla</h2>
+<p>Los mensajes de PostgreSQL vienen en inglés y marcan con <code>^</code> dónde se confundió. Estos son los que más vas a ver:</p>
+<div class="tabla"><table>
+<thead><tr><th>Lo que ves</th><th>Qué significa y qué hacer</th></tr></thead>
+<tbody>
+<tr><td><code>column "ventas_detalle.fecha" must appear in the GROUP BY clause or be used in an aggregate function</code></td><td>En el <code>SELECT</code> hay una columna que no está en el <code>GROUP BY</code> ni dentro de una suma o un conteo. Agrégala al <code>GROUP BY</code> o sácala del <code>SELECT</code>.</td></tr>
+<tr><td><code>aggregate functions are not allowed in WHERE</code></td><td><code>WHERE</code> filtra filas antes de agrupar, cuando todavía no existen los totales. Para filtrar por un total usa <code>HAVING</code>, o calcula en una CTE y filtra afuera.</td></tr>
+<tr><td><code>window functions are not allowed in WHERE</code></td><td>Lo mismo con las funciones de ventana: calcúlalas en una CTE y filtra en la consulta de afuera, como en P12.</td></tr>
+<tr><td><code>column "montos" does not exist</code></td><td>Nombre mal escrito. Lee el <code>HINT</code>: suele sugerir el nombre correcto. Si dice <code>column "Entregado" does not exist</code>, usaste comillas dobles para un texto: en SQL los textos van con comillas simples (<code>'Entregado'</code>) y las dobles son para nombres de columnas.</td></tr>
+<tr><td><code>relation "venta_detalle" does not exist</code></td><td>Nombre de tabla mal escrito, o estás conectado a otra base: en DBeaver revisa que la conexión diga <code>tienda</code> y no <code>postgres</code>. Si la tabla de verdad no existe, carga los datos (<a href="../inicio/preparar-equipo.html#postgresql">paso 3 de Preparar tu computador</a>).</td></tr>
+<tr><td><code>division by zero</code></td><td>Algún denominador es cero. <code>nullif(denominador, 0)</code> lo convierte en NULL y la división da NULL en vez de error.</td></tr>
+<tr><td>El porcentaje sale 0, o sin decimales</td><td>División entera: <code>7 / 2</code> da 3. Multiplica por <code>100.0</code> (con punto) o convierte con <code>::numeric</code> antes de dividir.</td></tr>
+<tr><td><code>service "db" is not running</code>, o DBeaver dice <code>Connection refused</code></td><td>La base está apagada. Desde la carpeta de la guía: <code>docker compose up -d</code>.</td></tr>
+<tr><td>Un total absurdamente grande</td><td>Un <code>JOIN</code> está multiplicando filas: agrega antes de unir, como en P5.</td></tr>
+<tr><td>El número casi calza, pero no exacto</td><td>Revisa, en este orden: <code>estado = 'Entregado'</code>, el rango de fechas (al comparar años, enero a noviembre) y el <code>DISTINCT</code> al contar pedidos o clientes.</td></tr>
+<tr><td>DBeaver ejecuta solo una consulta del archivo</td><td><kbd>Ctrl</kbd>+<kbd>Enter</kbd> ejecuta la consulta donde está el cursor; <kbd>Alt</kbd>+<kbd>X</kbd> ejecuta el archivo completo.</td></tr>
+</tbody></table></div>
+<p>Si tu problema no está aquí, sigue el método de <a href="../inicio/plan.html#atascado">Cuando te atascas</a>.</p>
 
 <h2 id="informe">El informe: README.md</h2>
 <p>El README es lo primero que ve quien abre tu repositorio, incluida una persona de selección. Escríbelo para alguien que no sabe SQL. Esta estructura funciona:</p>
@@ -161,6 +564,19 @@ de una cadena ficticia de tiendas de hogar, para preparar la planificación de 2
 PostgreSQL 18, DBeaver, Git.</code></pre>
 <aside class="ojo"><strong>Mira la limitación del costo</strong>El margen de 2025 (33,7%) sale menor que el de 2026 (37,1%), pero en parte es un efecto de los datos: la tabla de productos solo tiene el costo actual, y en 2025 los precios eran más bajos. Detectar y decir algo así muestra criterio. Es justamente lo que se espera que pregunte un practicante antes de presentar un número.</aside>
 
+<h2 id="publicar">Publicarlo</h2>
+<ol class="pasos">
+<li>Revisa qué vas a subir y haz el último commit:
+<pre><code class="language-bash">cd ~/Proyectos/analisis-ventas-sql
+git status
+git add consultas/ README.md
+git commit -m "Agrega el informe con resultados y recomendaciones"</code></pre></li>
+<li>Si todavía no creaste el repositorio en GitHub, este comando lo crea y sube todo. Si ya lo creaste al empezar, basta con <code>git push</code>:
+<pre><code class="language-bash">gh repo create analisis-ventas-sql --public --source . --push --description "Diagnóstico comercial en SQL (PostgreSQL)"</code></pre></li>
+<li>Abre el repositorio en el navegador con <code>gh repo view --web</code> y revisa que el README se vea bien: tablas, listas y saltos de línea.</li>
+<li>En tu perfil de GitHub, <strong>Customize your pins</strong>, y fija el repositorio. Más detalle en <a href="../inicio/git-y-github.html#nuevo">Git y GitHub</a>.</li>
+</ol>
+
 <h2 id="calidad">Revisión antes de publicar</h2>
 <ul class="lista-check">
 <li><input type="checkbox" id="p1-c1" data-check="p1-c1"><label for="p1-c1">Cada consulta tiene un comentario con la pregunta que responde.</label></li>
@@ -177,11 +593,42 @@ PostgreSQL 18, DBeaver, Git.</code></pre>
 <p>Fíjate en la estructura: contexto, qué hiciste con qué herramientas, qué encontraste y qué propusiste. Si te preguntan algo técnico, ten a mano la consulta del Pareto (P12): es la más interesante.</p>
 
 <h2 id="mas">Para subir el nivel</h2>
-<ul>
-<li>Exporta los resultados de P2 y P4 a CSV y haz un gráfico en Excel o Python. Inclúyelos en el README.</li>
-<li>Crea vistas con los resultados más usados (como en la página 6) para que alguien los conecte a Power BI.</li>
-<li>Agrega una pregunta propia que la gerencia no pidió pero le serviría.</li>
-</ul>
+<p>Son opcionales: el proyecto está terminado sin ellos. Si quieres hacerlos, aquí va cómo.</p>
+<details class="paso"><summary>Exportar un resultado a CSV y graficarlo para el README</summary>
+<p>Guarda la consulta que quieres exportar sola en un archivo, por ejemplo la de P2 en <code>exportar/p2.sql</code>. Con <code>--csv</code>, psql escribe el resultado como CSV en vez de tabla, y <code>&gt;</code> lo guarda en un archivo de tu computador:</p>
+<pre><code class="language-bash">cd ~/Proyectos/guia-practicas
+mkdir -p ~/Proyectos/analisis-ventas-sql/resultados ~/Proyectos/analisis-ventas-sql/imagenes
+docker compose exec -T db psql -U postgres -d tienda --csv \
+    &lt; ~/Proyectos/analisis-ventas-sql/exportar/p2.sql \
+    &gt; ~/Proyectos/analisis-ventas-sql/resultados/p2.csv</code></pre>
+<p>El <code>-T</code> es necesario cuando la entrada viene de un archivo con <code>&lt;</code>. Después, en la carpeta del proyecto, con un entorno virtual que tenga pandas y matplotlib (<code>pip install pandas matplotlib</code>), crea <code>grafico.py</code>:</p>
+<pre><code class="language-python">import matplotlib.pyplot as plt
+import pandas as pd
+
+datos = pd.read_csv("resultados/p2.csv").rename(columns={"venta_2025": "2025", "venta_2026": "2026"})
+datos[["2025", "2026"]] = datos[["2025", "2026"]] / 1_000_000
+ax = datos.plot(x="mes", y=["2025", "2026"], kind="bar", figsize=(9, 4), rot=0)
+ax.set_title("2026 vende más que 2025 en todos los meses")
+ax.set_xlabel("Mes")
+ax.set_ylabel("Venta (millones de pesos)")
+plt.tight_layout()
+plt.savefig("imagenes/p2_venta_mensual.png", dpi=150)</code></pre>
+<p>Dividir por un millón evita que el eje muestre <code>1e7</code>. Córrelo con <code>python grafico.py</code> y muestra la imagen en el README con <code>![Venta mensual 2025 y 2026](imagenes/p2_venta_mensual.png)</code>. Si prefieres Excel, abre el CSV ahí y haz un gráfico de columnas.</p>
+</details>
+<details class="paso"><summary>Crear una vista para conectar Power BI o Excel</summary>
+<p>Una vista guarda una consulta con nombre; quien se conecte a la base la ve como una tabla más. Créala en el esquema <code>practica</code> (<a href="../sql/6-crear-y-modificar.html">página 6 de SQL</a>):</p>
+<pre><code class="language-sql">CREATE VIEW practica.venta_mensual AS
+SELECT date_trunc('month', fecha)::date AS mes, sucursal, round(sum(monto)) AS venta
+FROM ventas_detalle
+WHERE estado = 'Entregado'
+GROUP BY mes, sucursal;
+
+SELECT * FROM practica.venta_mensual ORDER BY mes DESC, venta DESC LIMIT 5;</code></pre>
+<p>La vista no copia datos: cada vez que la consultas, corre la consulta de nuevo, así que siempre está al día. Para borrarla: <code>DROP VIEW practica.venta_mensual;</code>. Guarda el <code>CREATE VIEW</code> en un archivo <code>vistas.sql</code> del repositorio.</p>
+</details>
+<details class="paso"><summary>Una pregunta propia</summary>
+<p>Piensa en algo que la gerencia no pidió pero le serviría para decidir 2027, y respóndelo con el mismo método. Ideas que salen con estos datos: qué medio de pago crece más, qué vendedores venden más por pedido, si los clientes de la app compran más seguido que los de la web, o qué productos se devuelven más. Agrégala al README como "Hallazgo adicional": muestra iniciativa.</p>
+</details>
 <p>La solución de referencia completa está en <a href="https://github.com/Gabobriel7/guia-practicas/blob/main/soluciones/proyecto-1-consultas.sql"><code>soluciones/proyecto-1-consultas.sql</code></a>. Úsala para comparar <em>después</em> de terminar: hay muchas formas correctas de escribir cada consulta.</p>
 
 <aside class="nota"><strong>Al terminar la sesión</strong>Si no vas a seguir con otra página que use la base, apágala desde la carpeta de la guía con <code>docker compose stop</code>. Los datos quedan guardados y la vuelves a encender con <code>docker compose up -d</code>.</aside>

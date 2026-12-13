@@ -49,7 +49,7 @@ pip install "fastapi[standard]" "psycopg[binary]" pytest</code></pre>
 <div class="tabla"><table>
 <thead><tr><th>Método y ruta</th><th>Qué devuelve</th><th>Errores</th></tr></thead>
 <tbody>
-<tr><td><code>GET /salud</code></td><td><code>{"estado": "ok"}</code> si la base responde</td><td></td></tr>
+<tr><td><code>GET /salud</code></td><td><code>{"estado": "ok"}</code> si la base responde</td><td>503 si la base no está disponible</td></tr>
 <tr><td><code>GET /productos?categoria=Jardín&amp;limite=20</code></td><td>Lista de productos, con filtro opcional</td><td>422 si el límite está fuera de 1 a 100</td></tr>
 <tr><td><code>GET /productos/{id}</code></td><td>Un producto</td><td>404 si no existe</td></tr>
 <tr><td><code>GET /ventas/resumen?desde=...&amp;hasta=...</code></td><td>Venta, pedidos y ticket del rango</td><td>400 si el rango está invertido</td></tr>
@@ -159,15 +159,593 @@ def test_resumen_de_noviembre():
     datos = cliente.get("/ventas/resumen", params={"desde": "2026-11-01", "hasta": "2026-11-30"}).json()
     assert round(datos["venta"]) == 77363838
     assert datos["pedidos"] == 1119</code></pre>
-<p>Se corren con <code>pytest -v</code>. La solución de referencia tiene seis pruebas: salud, filtro por categoría, 404, 422, el resumen de noviembre y el rango invertido. Todas pasan:</p>
+<p>Se corren con <code>pytest -v</code>. La solución de referencia tiene siete pruebas: salud, filtro por categoría, 404, 422, el resumen de noviembre, el rango invertido y la base apagada (503). Todas pasan:</p>
 <pre class="salida"><code class="nohighlight">test_main.py::test_salud PASSED
 test_main.py::test_filtrar_productos_por_categoria PASSED
 test_main.py::test_producto_inexistente_da_404 PASSED
 test_main.py::test_limite_fuera_de_rango_da_422 PASSED
 test_main.py::test_resumen_de_noviembre PASSED
 test_main.py::test_rango_invertido_da_400 PASSED
-============================== 6 passed</code></pre>
+test_main.py::test_base_apagada_da_503 PASSED
+============================== 7 passed</code></pre>
 <p>Las pruebas son lo que permite cambiar código sin miedo: si rompes algo, te enteras al instante y no cuando reclama un usuario.</p>
+
+<h2 id="guia">Guía paso a paso</h2>
+<p>Para cuando te atasques. Intenta primero con los pasos de arriba; si algo no te sale, abre solo el paso que necesitas. Cada paso agrega una parte de <code>main.py</code>, explica por qué está escrita así y dice cómo probarla con <code>curl</code> antes de seguir. Al final está el archivo completo y las pruebas, todo probado.</p>
+
+<details class="paso"><summary>Paso 1. Crear el proyecto</summary>
+<pre><code class="language-bash">mkdir -p ~/Proyectos/api-copihue
+cd ~/Proyectos/api-copihue
+python -m venv .venv
+source .venv/bin/activate.fish
+pip install "fastapi[standard]" "psycopg[binary]" pytest
+printf 'fastapi[standard]\npsycopg[binary]\npytest\n' &gt; requirements.txt
+printf '.venv/\n__pycache__/\n.pytest_cache/\n.env\n' &gt; .gitignore
+git init</code></pre>
+<ul>
+<li><code>fastapi[standard]</code> instala FastAPI con sus extras: el servidor (Uvicorn) y el comando <code>fastapi</code>. Las comillas evitan que la terminal interprete los corchetes.</li>
+<li><code>psycopg[binary]</code> es el driver de PostgreSQL, con la librería ya compilada.</li>
+<li><code>.env</code> va en el <code>.gitignore</code> aunque todavía no exista: si algún día guardas ahí la conexión, no se sube por accidente.</li>
+</ul>
+<p>Si usas bash, activa el entorno con <code>source .venv/bin/activate</code>. Abre la carpeta con <code>code .</code> y elige el Python de <code>.venv</code> como intérprete.</p>
+</details>
+
+<details class="paso"><summary>Paso 2. La primera ruta, todavía sin base</summary>
+<p>Crea <code>main.py</code> con lo mínimo:</p>
+<pre><code class="language-python">from fastapi import FastAPI
+
+app = FastAPI(title="API de Comercial Copihue")
+
+
+@app.get("/salud")
+def salud():
+    """
+    Inputs: ninguno.
+    Return: {"estado": "ok"}.
+    Qué hace: ruta para comprobar que la API está funcionando.
+    """
+    return {"estado": "ok"}</code></pre>
+<ul>
+<li><code>app = FastAPI(...)</code> es la aplicación; el título aparece en la documentación.</li>
+<li><code>@app.get("/salud")</code> es un <strong>decorador</strong>: le dice a FastAPI "cuando llegue un GET a <code>/salud</code>, llama a esta función". Lo que la función devuelve (un diccionario) se envía como JSON.</li>
+</ul>
+<p>Levántala con <code>fastapi dev main.py</code>. Entre otras líneas, debe decir:</p>
+<pre class="salida"><code class="nohighlight"> 🌐 Server started at http://127.0.0.1:8000
+    Documentation at http://127.0.0.1:8000/docs
+(…)
+INFO:     Application startup complete.</code></pre>
+<p>Esa terminal queda ocupada mientras la API corre; para detenerla, <kbd>Ctrl</kbd>+<kbd>C</kbd>. Abre <code>http://127.0.0.1:8000/docs</code> en el navegador, despliega <code>/salud</code>, elige "Try it out" y "Execute". Desde otra terminal también puedes probarla:</p>
+<pre><code class="language-bash">curl -s http://127.0.0.1:8000/salud</code></pre>
+<p>Debe responder <code>{"estado":"ok"}</code>. El modo <code>dev</code> reinicia la API cada vez que guardas, así que no hace falta detenerla para seguir.</p>
+</details>
+
+<details class="paso"><summary>Paso 3. Conectar con la base</summary>
+<p>Reemplaza el comienzo del archivo por las importaciones completas, la conexión y la aplicación:</p>
+<pre><code class="language-python">import datetime as dt
+import os
+
+import psycopg
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import JSONResponse
+from psycopg.rows import dict_row
+from pydantic import BaseModel
+
+DSN = os.environ.get("DB_DSN", "host=localhost port=5432 dbname=tienda user=postgres password=practica")
+
+app = FastAPI(
+    title="API de Comercial Copihue",
+    description="Consulta productos y ventas de una tienda ficticia. Proyecto de práctica.",
+    version="1.0.0",
+)</code></pre>
+<p>Después agrega la función que consulta, y cambia <code>salud</code> para que también pruebe la base:</p>
+<pre><code class="language-python">def consultar(sql, parametros=None):
+    """
+    Inputs: sql (str) con marcadores %(nombre)s y parametros (dict o None).
+    Return: lista de diccionarios, uno por fila.
+    Qué hace: abre una conexión, ejecuta la consulta con parámetros (nunca pegando
+              valores en el texto) y la cierra. Para muchas consultas por segundo se
+              usaría un pool de conexiones, pero para aprender así es más claro.
+    """
+    with psycopg.connect(DSN, row_factory=dict_row) as conexion:
+        return conexion.execute(sql, parametros or {}).fetchall()</code></pre>
+<pre><code class="language-python">@app.get("/salud")
+def salud():
+    """
+    Inputs: ninguno.
+    Return: {"estado": "ok"} si la base responde.
+    Qué hace: ruta para comprobar que la API y la base están funcionando.
+    """
+    consultar("SELECT 1")
+    return {"estado": "ok"}</code></pre>
+<ul>
+<li><code>DSN</code> es la cadena de conexión de psycopg, con pares <code>clave=valor</code>. Se lee de la variable de entorno <code>DB_DSN</code> si existe; si no, usa la base de práctica. Para probar con otra conexión sin tocar el código: <code>DB_DSN="host=... password=..." fastapi dev main.py</code>.</li>
+<li><code>with psycopg.connect(...) as conexion:</code> abre la conexión y la cierra al salir del bloque, aunque haya un error.</li>
+<li><code>row_factory=dict_row</code> hace que cada fila sea un diccionario (<code>{"producto_id": 1, ...}</code>), que FastAPI convierte en JSON sin más trabajo.</li>
+<li>Los valores van como parámetros: en el texto del SQL se escribe <code>%(nombre)s</code> y el valor va aparte, en el diccionario. psycopg los envía separados, y la base nunca los ejecuta como código.</li>
+</ul>
+<p>Con la base encendida, <code>/salud</code> sigue respondiendo <code>{"estado":"ok"}</code>. Con la base apagada, por ahora, responde un error 500; lo arreglas en el paso 7.</p>
+</details>
+
+<details class="paso"><summary>Paso 4. El modelo de producto y la ruta de un producto</summary>
+<p>Agrega los dos modelos después de <code>app</code>; el segundo lo usas en el paso 6:</p>
+<pre><code class="language-python">class Producto(BaseModel):
+    """Un producto del catálogo, como lo devuelve la API."""
+    producto_id: int
+    sku: str
+    nombre: str
+    categoria: str
+    precio_lista: int
+    activo: bool</code></pre>
+<pre><code class="language-python">class ResumenVentas(BaseModel):
+    """Indicadores de venta entregada en un rango de fechas."""
+    desde: dt.date
+    hasta: dt.date
+    venta: float
+    pedidos: int
+    ticket_promedio: float | None</code></pre>
+<p>Y la ruta:</p>
+<pre><code class="language-python">@app.get("/productos/{producto_id}", response_model=Producto)
+def obtener_producto(producto_id: int):
+    """
+    Inputs: producto_id (int) desde la ruta.
+    Return: el producto, o un error 404 si no existe.
+    Qué hace: responde con el código HTTP correcto cuando no hay resultado.
+    """
+    filas = consultar(
+        "SELECT producto_id, sku, nombre, categoria, precio_lista, activo FROM productos WHERE producto_id = %(id)s",
+        {"id": producto_id},
+    )
+    if not filas:
+        raise HTTPException(status_code=404, detail="Producto no encontrado")
+    return filas[0]</code></pre>
+<ul>
+<li>Una clase que hereda de <code>BaseModel</code> (Pydantic) declara los campos y sus tipos. Con <code>response_model=Producto</code>, FastAPI revisa que la respuesta tenga esa forma y la muestra en <code>/docs</code>.</li>
+<li><code>producto_id: int</code> en la firma de la función hace dos cosas: toma el valor desde <code>{producto_id}</code> en la ruta y exige que sea un entero. Si alguien pide <code>/productos/abc</code>, FastAPI responde 422 sin que escribas nada.</li>
+<li><code>raise HTTPException(status_code=404, ...)</code> corta la función y responde ese código con el mensaje en <code>detail</code>. Sin esto, una lista vacía haría fallar la validación y la API respondería 500.</li>
+</ul>
+<pre><code class="language-bash">curl -s http://127.0.0.1:8000/productos/1
+curl -s http://127.0.0.1:8000/productos/9999
+curl -s http://127.0.0.1:8000/productos/abc</code></pre>
+<pre class="salida"><code class="nohighlight">{"producto_id":1,"sku":"HER-ELE-001","nombre":"Taladro percutor 650W","categoria":"Herramientas","precio_lista":39990,"activo":true}
+{"detail":"Producto no encontrado"}
+{"detail":[{"type":"int_parsing","loc":["path","producto_id"],"msg":"Input should be a valid integer, unable to parse string as an integer","input":"abc"}]}</code></pre>
+</details>
+
+<details class="paso"><summary>Paso 5. La lista de productos, con un filtro opcional</summary>
+<pre><code class="language-python">@app.get("/productos", response_model=list[Producto])
+def listar_productos(categoria: str | None = None, limite: int = Query(20, ge=1, le=100)):
+    """
+    Inputs: categoria (opcional) para filtrar y limite (1 a 100) de resultados.
+    Return: lista de productos ordenados por nombre.
+    Qué hace: el filtro opcional se arma con un parámetro, así el valor nunca se
+              interpreta como SQL.
+    """
+    return consultar(
+        """
+        SELECT producto_id, sku, nombre, categoria, precio_lista, activo
+        FROM productos
+        WHERE %(categoria)s::text IS NULL OR categoria = %(categoria)s
+        ORDER BY nombre
+        LIMIT %(limite)s
+        """,
+        {"categoria": categoria, "limite": limite},
+    )</code></pre>
+<ul>
+<li><code>categoria: str | None = None</code> es un parámetro de consulta opcional: si no viene, vale <code>None</code>. <code>Query(20, ge=1, le=100)</code> pone 20 por defecto y exige que esté entre 1 y 100 (<code>ge</code> es "mayor o igual", <code>le</code> es "menor o igual").</li>
+<li><strong>El filtro opcional en una sola consulta:</strong> si <code>categoria</code> es <code>None</code>, la primera condición (<code>NULL IS NULL</code>) es verdadera para todas las filas y la lista sale completa. Si trae un valor, la primera es falsa y manda la segunda.</li>
+<li><strong>Por qué <code>::text</code>:</strong> PostgreSQL necesita saber de qué tipo es cada parámetro. En <code>$1 IS NULL</code> no hay ninguna columna que le dé una pista, y sin el <code>::text</code> la consulta falla con:</li>
+</ul>
+<pre class="salida"><code class="nohighlight">psycopg.errors.AmbiguousParameter: could not determine data type of parameter $1
+LINE 4:         WHERE $1 IS NULL OR categoria = $1
+                      ^</code></pre>
+<p>Pruébala. Las letras con tilde se codifican en la URL (la <code>í</code> viaja como <code>%C3%AD</code>): el navegador lo hace solo, y en <code>curl</code> se pide con <code>--data-urlencode</code>. Si escribes la tilde directo en la URL de <code>curl</code>, el servidor responde <code>Invalid HTTP request received.</code></p>
+<pre><code class="language-bash">curl -s -G --data-urlencode "categoria=Jardín" --data "limite=3" http://127.0.0.1:8000/productos
+curl -s "http://127.0.0.1:8000/productos?limite=500"</code></pre>
+<pre class="salida"><code class="nohighlight">[{"producto_id":68,"sku":"JAR-RIE-004","nombre":"Aspersor oscilante","categoria":"Jardín","precio_lista":9990,"activo":true},{"producto_id":73,"sku":"JAR-HER-004","nombre":"Cortacésped eléctrico 1600W","categoria":"Jardín","precio_lista":119990,"activo":true},{"producto_id":74,"sku":"JAR-HER-005","nombre":"Desmalezadora eléctrica 500W","categoria":"Jardín","precio_lista":49990,"activo":true}]
+{"detail":[{"type":"less_than_equal","loc":["query","limite"],"msg":"Input should be less than or equal to 100","input":"500","ctx":{"le":100}}]}</code></pre>
+<p><strong>Otra forma:</strong> agregar la condición solo cuando llega una categoría. El texto del SQL se arma con trozos fijos escritos por ti, y los valores siguen yendo como parámetros, así que también es seguro. Da exactamente los mismos resultados:</p>
+<pre><code class="language-python">@app.get("/productos", response_model=list[Producto])
+def listar_productos(categoria: str | None = None, limite: int = Query(20, ge=1, le=100)):
+    """
+    Inputs: categoria (opcional) para filtrar y limite (1 a 100) de resultados.
+    Return: lista de productos ordenados por nombre.
+    Qué hace: agrega la condición solo si llega una categoría. El texto del SQL se arma
+              con trozos fijos escritos aquí; los valores siguen yendo como parámetros.
+    """
+    condiciones, parametros = [], {"limite": limite}
+    if categoria:
+        condiciones.append("categoria = %(categoria)s")
+        parametros["categoria"] = categoria
+    donde = "WHERE " + " AND ".join(condiciones) if condiciones else ""
+    return consultar(
+        f"SELECT producto_id, sku, nombre, categoria, precio_lista, activo FROM productos {donde} "
+        "ORDER BY nombre LIMIT %(limite)s",
+        parametros,
+    )</code></pre>
+<p>Con varios filtros opcionales esta forma escala mejor. Si alguna vez necesitas armar nombres de tablas o columnas, psycopg trae el módulo <a href="https://www.psycopg.org/psycopg3/docs/api/sql.html"><code>psycopg.sql</code></a>, que los escapa bien.</p>
+</details>
+
+<details class="paso"><summary>Paso 6. El resumen de ventas</summary>
+<pre><code class="language-python">@app.get("/ventas/resumen", response_model=ResumenVentas)
+def resumen_ventas(desde: dt.date, hasta: dt.date):
+    """
+    Inputs: desde y hasta (fechas AAAA-MM-DD), ambas incluidas.
+    Return: venta, pedidos y ticket promedio de los pedidos entregados en ese rango.
+    Qué hace: valida que el rango tenga sentido antes de consultar.
+    """
+    if hasta &lt; desde:
+        raise HTTPException(status_code=400, detail="'hasta' no puede ser anterior a 'desde'")
+    fila = consultar(
+        """
+        SELECT coalesce(sum(monto), 0)::float  AS venta,
+               count(DISTINCT pedido_id)       AS pedidos
+        FROM ventas_detalle
+        WHERE estado = 'Entregado' AND fecha BETWEEN %(desde)s AND %(hasta)s
+        """,
+        {"desde": desde, "hasta": hasta},
+    )[0]
+    ticket = fila["venta"] / fila["pedidos"] if fila["pedidos"] else None
+    return {"desde": desde, "hasta": hasta, "venta": fila["venta"], "pedidos": fila["pedidos"], "ticket_promedio": ticket}</code></pre>
+<ul>
+<li><code>desde: dt.date</code> convierte "2026-11-01" en una fecha y rechaza con 422 lo que no lo sea (por ejemplo "30-11-2026").</li>
+<li>El rango se revisa <strong>antes</strong> de consultar: un rango invertido es un error de quien llama (400), no de la API.</li>
+<li><code>BETWEEN</code> incluye los dos extremos. Aquí conviene, porque quien usa la API piensa "del 1 al 30 de noviembre"; en el Proyecto 4 el fin quedaba excluido porque lo calculaba el propio script.</li>
+<li><code>::float</code> convierte el <code>numeric</code> de PostgreSQL en un número decimal común, y <code>coalesce(..., 0)</code> evita un <code>null</code> en un rango sin ventas. Si no hay pedidos, el ticket queda en <code>None</code>, que en JSON es <code>null</code>, en vez de dividir por cero.</li>
+</ul>
+<pre><code class="language-bash">curl -s "http://127.0.0.1:8000/ventas/resumen?desde=2026-11-01&amp;hasta=2026-11-30"
+curl -s "http://127.0.0.1:8000/ventas/resumen?desde=2026-12-01&amp;hasta=2026-12-31"
+curl -s "http://127.0.0.1:8000/ventas/resumen?desde=2026-11-30&amp;hasta=2026-11-01"
+curl -s "http://127.0.0.1:8000/ventas/resumen?hasta=2026-11-30"</code></pre>
+<pre class="salida"><code class="nohighlight">{"desde":"2026-11-01","hasta":"2026-11-30","venta":77363837.5,"pedidos":1119,"ticket_promedio":69136.58400357462}
+{"desde":"2026-12-01","hasta":"2026-12-31","venta":0.0,"pedidos":0,"ticket_promedio":null}
+{"detail":"'hasta' no puede ser anterior a 'desde'"}
+{"detail":[{"type":"missing","loc":["query","desde"],"msg":"Field required","input":null}]}</code></pre>
+<p>Noviembre coincide con el Proyecto 4 y con el Excel del Proyecto 2.</p>
+</details>
+
+<details class="paso"><summary>Paso 7. Cuando la base está apagada</summary>
+<p>Si la base no responde, psycopg lanza <code>psycopg.OperationalError</code> y la API respondería un 500 genérico. Un <strong>manejador de excepciones</strong> lo convierte en una respuesta clara. Agrégalo después de <code>consultar</code>:</p>
+<pre><code class="language-python">@app.exception_handler(psycopg.OperationalError)
+def base_no_disponible(request, error):
+    """
+    Inputs: request (la petición que falló) y error (el psycopg.OperationalError).
+    Return: respuesta JSON con código 503.
+    Qué hace: si la base no responde, avisa con 503 (servicio no disponible) en vez
+              de un 500 genérico, que no le dice nada a quien usa la API.
+    """
+    return JSONResponse(status_code=503, content={"detail": "La base de datos no está disponible"})</code></pre>
+<p><code>@app.exception_handler(...)</code> le dice a FastAPI: "si en cualquier ruta ocurre este error, responde con esta función". 503 significa "servicio no disponible": el problema no es de quien llama y puede que se arregle reintentando. Pruébalo apagando la base un momento:</p>
+<pre><code class="language-bash">docker stop practica-postgres
+curl -s -w "  código %{http_code}\n" http://127.0.0.1:8000/salud
+docker start practica-postgres</code></pre>
+<pre class="salida"><code class="nohighlight">{"detail":"La base de datos no está disponible"}  código 503</code></pre>
+</details>
+
+<details class="paso"><summary>El archivo completo</summary>
+<p>Por si quieres comparar el tuyo entero, o partir de una versión que funciona. Es el mismo de la solución de referencia.</p>
+<pre><code class="language-python">"""
+API de solo lectura para los datos de Comercial Copihue (datos ficticios).
+
+Uso, con PostgreSQL encendido y el entorno virtual activo, desde esta carpeta:
+    fastapi dev main.py
+Después abre http://127.0.0.1:8000/docs para probar cada ruta desde el navegador.
+La conexión se lee de la variable de entorno DB_DSN; si no existe, usa la base local.
+"""
+import datetime as dt
+import os
+
+import psycopg
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import JSONResponse
+from psycopg.rows import dict_row
+from pydantic import BaseModel
+
+DSN = os.environ.get("DB_DSN", "host=localhost port=5432 dbname=tienda user=postgres password=practica")
+
+app = FastAPI(
+    title="API de Comercial Copihue",
+    description="Consulta productos y ventas de una tienda ficticia. Proyecto de práctica.",
+    version="1.0.0",
+)
+
+
+class Producto(BaseModel):
+    """Un producto del catálogo, como lo devuelve la API."""
+    producto_id: int
+    sku: str
+    nombre: str
+    categoria: str
+    precio_lista: int
+    activo: bool
+
+
+class ResumenVentas(BaseModel):
+    """Indicadores de venta entregada en un rango de fechas."""
+    desde: dt.date
+    hasta: dt.date
+    venta: float
+    pedidos: int
+    ticket_promedio: float | None
+
+
+def consultar(sql, parametros=None):
+    """
+    Inputs: sql (str) con marcadores %(nombre)s y parametros (dict o None).
+    Return: lista de diccionarios, uno por fila.
+    Qué hace: abre una conexión, ejecuta la consulta con parámetros (nunca pegando
+              valores en el texto) y la cierra. Para muchas consultas por segundo se
+              usaría un pool de conexiones, pero para aprender así es más claro.
+    """
+    with psycopg.connect(DSN, row_factory=dict_row) as conexion:
+        return conexion.execute(sql, parametros or {}).fetchall()
+
+
+@app.exception_handler(psycopg.OperationalError)
+def base_no_disponible(request, error):
+    """
+    Inputs: request (la petición que falló) y error (el psycopg.OperationalError).
+    Return: respuesta JSON con código 503.
+    Qué hace: si la base no responde, avisa con 503 (servicio no disponible) en vez
+              de un 500 genérico, que no le dice nada a quien usa la API.
+    """
+    return JSONResponse(status_code=503, content={"detail": "La base de datos no está disponible"})
+
+
+@app.get("/salud")
+def salud():
+    """
+    Inputs: ninguno.
+    Return: {"estado": "ok"} si la base responde.
+    Qué hace: ruta para comprobar que la API y la base están funcionando.
+    """
+    consultar("SELECT 1")
+    return {"estado": "ok"}
+
+
+@app.get("/productos", response_model=list[Producto])
+def listar_productos(categoria: str | None = None, limite: int = Query(20, ge=1, le=100)):
+    """
+    Inputs: categoria (opcional) para filtrar y limite (1 a 100) de resultados.
+    Return: lista de productos ordenados por nombre.
+    Qué hace: el filtro opcional se arma con un parámetro, así el valor nunca se
+              interpreta como SQL.
+    """
+    return consultar(
+        """
+        SELECT producto_id, sku, nombre, categoria, precio_lista, activo
+        FROM productos
+        WHERE %(categoria)s::text IS NULL OR categoria = %(categoria)s
+        ORDER BY nombre
+        LIMIT %(limite)s
+        """,
+        {"categoria": categoria, "limite": limite},
+    )
+
+
+@app.get("/productos/{producto_id}", response_model=Producto)
+def obtener_producto(producto_id: int):
+    """
+    Inputs: producto_id (int) desde la ruta.
+    Return: el producto, o un error 404 si no existe.
+    Qué hace: responde con el código HTTP correcto cuando no hay resultado.
+    """
+    filas = consultar(
+        "SELECT producto_id, sku, nombre, categoria, precio_lista, activo FROM productos WHERE producto_id = %(id)s",
+        {"id": producto_id},
+    )
+    if not filas:
+        raise HTTPException(status_code=404, detail="Producto no encontrado")
+    return filas[0]
+
+
+@app.get("/ventas/resumen", response_model=ResumenVentas)
+def resumen_ventas(desde: dt.date, hasta: dt.date):
+    """
+    Inputs: desde y hasta (fechas AAAA-MM-DD), ambas incluidas.
+    Return: venta, pedidos y ticket promedio de los pedidos entregados en ese rango.
+    Qué hace: valida que el rango tenga sentido antes de consultar.
+    """
+    if hasta &lt; desde:
+        raise HTTPException(status_code=400, detail="'hasta' no puede ser anterior a 'desde'")
+    fila = consultar(
+        """
+        SELECT coalesce(sum(monto), 0)::float  AS venta,
+               count(DISTINCT pedido_id)       AS pedidos
+        FROM ventas_detalle
+        WHERE estado = 'Entregado' AND fecha BETWEEN %(desde)s AND %(hasta)s
+        """,
+        {"desde": desde, "hasta": hasta},
+    )[0]
+    ticket = fila["venta"] / fila["pedidos"] if fila["pedidos"] else None
+    return {"desde": desde, "hasta": hasta, "venta": fila["venta"], "pedidos": fila["pedidos"], "ticket_promedio": ticket}</code></pre>
+</details>
+
+<details class="paso"><summary>Paso 8. Las pruebas</summary>
+<p>Crea <code>test_main.py</code> en la misma carpeta:</p>
+<pre><code class="language-python">"""
+Pruebas automáticas de la API.
+Uso, con PostgreSQL encendido y desde esta carpeta:  pytest -v
+TestClient llama a la API en memoria, sin levantar un servidor.
+"""
+from fastapi.testclient import TestClient
+
+import main
+from main import app
+
+cliente = TestClient(app)
+
+
+def test_salud():
+    """
+    Inputs: ninguno.
+    Return: None (falla si algo no se cumple).
+    Qué hace: comprueba que la API responde y que la base está disponible.
+    """
+    respuesta = cliente.get("/salud")
+    assert respuesta.status_code == 200
+    assert respuesta.json() == {"estado": "ok"}
+
+
+def test_filtrar_productos_por_categoria():
+    """
+    Inputs: ninguno.
+    Return: None.
+    Qué hace: todos los productos devueltos deben ser de la categoría pedida.
+    """
+    respuesta = cliente.get("/productos", params={"categoria": "Jardín", "limite": 50})
+    assert respuesta.status_code == 200
+    productos = respuesta.json()
+    assert len(productos) == 14
+    assert all(p["categoria"] == "Jardín" for p in productos)
+
+
+def test_producto_inexistente_da_404():
+    """
+    Inputs: ninguno.
+    Return: None.
+    Qué hace: un id que no existe debe responder 404, no un error del servidor.
+    """
+    assert cliente.get("/productos/9999").status_code == 404
+
+
+def test_limite_fuera_de_rango_da_422():
+    """
+    Inputs: ninguno.
+    Return: None.
+    Qué hace: FastAPI valida los parámetros solo; un límite de 500 se rechaza con 422.
+    """
+    assert cliente.get("/productos", params={"limite": 500}).status_code == 422
+
+
+def test_resumen_de_noviembre():
+    """
+    Inputs: ninguno.
+    Return: None.
+    Qué hace: los indicadores de noviembre de 2026 deben coincidir con los del Proyecto 4.
+    """
+    datos = cliente.get("/ventas/resumen", params={"desde": "2026-11-01", "hasta": "2026-11-30"}).json()
+    assert round(datos["venta"]) == 77363838
+    assert datos["pedidos"] == 1119
+
+
+def test_rango_invertido_da_400():
+    """
+    Inputs: ninguno.
+    Return: None.
+    Qué hace: un rango con 'hasta' anterior a 'desde' es un error del cliente (400).
+    """
+    respuesta = cliente.get("/ventas/resumen", params={"desde": "2026-11-30", "hasta": "2026-11-01"})
+    assert respuesta.status_code == 400
+
+
+def test_base_apagada_da_503(monkeypatch):
+    """
+    Inputs: monkeypatch, que pytest entrega para cambiar algo solo durante esta prueba.
+    Return: None.
+    Qué hace: apunta la API a un puerto sin base de datos y comprueba que responde 503.
+    """
+    monkeypatch.setattr(main, "DSN", "host=localhost port=5439 dbname=tienda user=postgres password=practica")
+    respuesta = cliente.get("/salud")
+    assert respuesta.status_code == 503
+    assert respuesta.json() == {"detail": "La base de datos no está disponible"}</code></pre>
+<ul>
+<li><code>TestClient(app)</code> llama a la API en memoria: no hace falta tenerla levantada, pero sí la base encendida.</li>
+<li><code>import main</code> además de <code>from main import app</code> permite cambiar <code>main.DSN</code> en la última prueba. <code>monkeypatch</code> es una herramienta de pytest que hace ese cambio solo durante la prueba y lo deshace al terminar; así se simula la base apagada sin apagarla.</li>
+<li>La prueba de noviembre compara con un número que comprobaste por otros dos caminos (Excel y el reporte automático). Si mañana alguien cambia la consulta y el número se mueve, la prueba avisa.</li>
+</ul>
+<p>Ejecútalas con <code>pytest -v</code> desde la carpeta del proyecto. El final de la salida debe ser:</p>
+<pre class="salida"><code class="nohighlight">test_main.py::test_salud PASSED                                          [ 14%]
+test_main.py::test_filtrar_productos_por_categoria PASSED                [ 28%]
+test_main.py::test_producto_inexistente_da_404 PASSED                    [ 42%]
+test_main.py::test_limite_fuera_de_rango_da_422 PASSED                   [ 57%]
+test_main.py::test_resumen_de_noviembre PASSED                           [ 71%]
+test_main.py::test_rango_invertido_da_400 PASSED                         [ 85%]
+test_main.py::test_base_apagada_da_503 PASSED                            [100%]
+
+============================== 7 passed in 0.24s ===============================</code></pre>
+</details>
+
+<details class="paso"><summary>Paso 9. README y publicar</summary>
+<p>Con la API levantada, abre <code>http://127.0.0.1:8000/docs</code>, toma una captura con <kbd>Imprimir pantalla</kbd> (Spectacle en KDE) y guárdala como <code>imagenes/docs.png</code>. Después crea <code>README.md</code>; esta estructura sirve (cambia <code>TU-USUARIO</code> por tu usuario de GitHub):</p>
+<pre><code class="language-plaintext"># API de Comercial Copihue
+
+API REST de solo lectura, hecha con FastAPI, que entrega el catálogo y un resumen de
+ventas de una tienda ficticia guardada en PostgreSQL. Valida lo que recibe, responde
+errores claros y tiene pruebas automáticas.
+
+![Documentación interactiva en /docs](imagenes/docs.png)
+
+## Rutas
+| Método y ruta | Qué devuelve | Errores |
+|---|---|---|
+| GET /salud | {"estado": "ok"} si la base responde | 503 si la base no está disponible |
+| GET /productos?categoria=Jardín&amp;limite=20 | Productos, con filtro opcional | 422 si el límite no está entre 1 y 100 |
+| GET /productos/{id} | Un producto | 404 si no existe |
+| GET /ventas/resumen?desde=2026-11-01&amp;hasta=2026-11-30 | Venta, pedidos y ticket | 400 si el rango está invertido |
+
+Ejemplo:
+```bash
+curl "http://127.0.0.1:8000/ventas/resumen?desde=2026-11-01&amp;hasta=2026-11-30"
+```
+```json
+{"desde":"2026-11-01","hasta":"2026-11-30","venta":77363837.5,"pedidos":1119,"ticket_promedio":69136.58400357462}
+```
+
+## Cómo levantarla
+```bash
+git clone https://github.com/TU-USUARIO/api-copihue.git
+cd api-copihue
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+fastapi dev main.py
+```
+Necesita la base de práctica encendida. Para usar otra base, define la variable DB_DSN
+(por ejemplo "host=localhost port=5432 dbname=tienda user=... password=...").
+La documentación interactiva queda en http://127.0.0.1:8000/docs.
+
+## Pruebas
+```bash
+pytest -v
+```
+Siete pruebas: salud, filtro por categoría, 404, 422, el resumen de noviembre (que
+coincide con el reporte automático de otro proyecto), el rango invertido y la base
+apagada (503).
+
+## Decisiones
+- Solo lectura: quien use la API no puede modificar la base.
+- Todas las consultas usan parámetros, nunca valores pegados en el texto del SQL,
+  para evitar la inyección SQL.
+- Códigos de estado claros (400, 404, 422 y 503), nunca un 500 genérico.</code></pre>
+<p>Publícalo. <code>git status</code> antes del commit sirve para comprobar que <code>.venv/</code> no aparece en la lista:</p>
+<pre><code class="language-bash">mkdir -p imagenes
+git add .
+git status
+git commit -m "API de solo lectura con FastAPI, PostgreSQL y pruebas"
+gh repo create api-copihue --public --source . --push --description "API REST con FastAPI y PostgreSQL: catálogo y resumen de ventas, con pruebas"</code></pre>
+<p>Fija el repositorio en tu perfil (<a href="../inicio/git-y-github.html#nuevo">detalle en Git y GitHub</a>).</p>
+</details>
+
+<h3 id="atascos">Si algo falla</h3>
+<div class="tabla"><table>
+<thead><tr><th>Lo que ves</th><th>Qué significa y qué hacer</th></tr></thead>
+<tbody>
+<tr><td>La terminal no encuentra el comando <code>fastapi</code></td><td>El entorno virtual no está activo, o instalaste <code>fastapi</code> sin <code>[standard]</code>: el comando viene con ese extra. <code>pip install "fastapi[standard]"</code>.</td></tr>
+<tr><td><code>ERROR:    [Errno 98] Address already in use</code></td><td>Ya hay una API corriendo en el puerto 8000, quizás en otra terminal. Detenla con <kbd>Ctrl</kbd>+<kbd>C</kbd> ahí, o levanta esta en otro puerto: <code>fastapi dev main.py --port 8001</code>.</td></tr>
+<tr><td><code>curl: (7) Failed to connect to 127.0.0.1:8000</code></td><td>La API no está levantada. Ejecuta <code>fastapi dev main.py</code> en otra terminal.</td></tr>
+<tr><td><code>{"detail":"Not Found"}</code>, en inglés</td><td>Esa ruta no existe: un error de tipeo en la URL (<code>/producto/1</code> en vez de <code>/productos/1</code>) o falta el decorador. Compara con la lista de <code>/docs</code>. Es distinto de tu 404, que dice "Producto no encontrado".</td></tr>
+<tr><td>422 con <code>"msg":"Field required"</code></td><td>Falta un parámetro obligatorio: el resumen necesita <code>desde</code> y <code>hasta</code>.</td></tr>
+<tr><td>422 con <code>Input should be a valid integer</code> o <code>a valid date</code></td><td>El valor no es del tipo declarado. Las fechas van como <code>2026-11-01</code>.</td></tr>
+<tr><td><code>Invalid HTTP request received.</code></td><td>Escribiste una letra con tilde directo en la URL de <code>curl</code>. Usa <code>--data-urlencode</code> (paso 5).</td></tr>
+<tr><td>El filtro por categoría devuelve <code>[]</code></td><td>La comparación es exacta: "Jardín", con tilde y mayúscula. "jardin" no encuentra nada.</td></tr>
+<tr><td>500, y en la terminal de la API <code>AmbiguousParameter: could not determine data type of parameter $1</code></td><td>Falta el <code>::text</code> en el filtro opcional (paso 5).</td></tr>
+<tr><td>500, y en la terminal <code>ResponseValidationError</code> con <code>'loc': ('response', 'activo'), 'msg': 'Field required'</code></td><td>El <code>SELECT</code> no devuelve un campo del modelo, o lo devuelve con otro nombre. Las columnas de la consulta deben calzar con <code>Producto</code>.</td></tr>
+<tr><td>500, y en la terminal <code>psycopg.OperationalError</code></td><td>La base está apagada y todavía no tienes el manejador del paso 7. Con él, la respuesta es 503.</td></tr>
+<tr><td>503 "La base de datos no está disponible"</td><td>La base está apagada: <code>docker start practica-postgres</code>.</td></tr>
+<tr><td><code>ModuleNotFoundError: No module named 'main'</code> al correr pytest</td><td>Corre <code>pytest</code> desde la carpeta del proyecto, y revisa que el archivo se llame <code>main.py</code>.</td></tr>
+<tr><td>Las pruebas fallan con <code>OperationalError</code> o 503</td><td>La base está apagada (las pruebas la necesitan, salvo la del 503).</td></tr>
+</tbody></table></div>
+<p>Si tu problema no está aquí, sigue el método de <a href="../inicio/plan.html#atascado">Cuando te atascas</a>.</p>
 
 <h2 id="readme">El README</h2>
 <p>Para una API, el README explica cómo levantarla, qué rutas tiene (con un ejemplo de petición y respuesta para cada una), cómo correr las pruebas y qué decisiones tomaste: solo lectura, parámetros siempre en las consultas, códigos de estado. Agrega una captura de <code>/docs</code>.</p>
@@ -176,16 +754,103 @@ test_main.py::test_rango_invertido_da_400 PASSED
 <ul class="lista-check">
 <li><input type="checkbox" id="p6-c1" data-check="p6-c1"><label for="p6-c1">Las cuatro rutas funcionan y aparecen documentadas en <code>/docs</code>.</label></li>
 <li><input type="checkbox" id="p6-c2" data-check="p6-c2"><label for="p6-c2">Ninguna consulta arma el SQL pegando texto: todo va con parámetros.</label></li>
-<li><input type="checkbox" id="p6-c3" data-check="p6-c3"><label for="p6-c3">Los errores responden 400, 404 o 422 según corresponda, nunca 500.</label></li>
+<li><input type="checkbox" id="p6-c3" data-check="p6-c3"><label for="p6-c3">Los errores responden 400, 404, 422 o 503 según corresponda, nunca 500.</label></li>
 <li><input type="checkbox" id="p6-c4" data-check="p6-c4"><label for="p6-c4"><code>pytest</code> pasa completo.</label></li>
 <li><input type="checkbox" id="p6-c5" data-check="p6-c5"><label for="p6-c5">La clave de la base no está en el repositorio.</label></li>
 </ul>
 
 <h2 id="mas">Para subir el nivel</h2>
+
+<details class="paso"><summary>Una ruta POST que crea registros</summary>
+<p>Los jefes de tienda quieren pedir reposición desde la app. Primero crea la tabla en el esquema <code>practica</code>, una sola vez, desde DBeaver o <code>psql</code>:</p>
+<pre><code class="language-sql">CREATE TABLE practica.solicitudes_reposicion (
+    solicitud_id serial PRIMARY KEY,
+    sucursal_id  integer NOT NULL REFERENCES sucursales (sucursal_id),
+    producto_id  integer NOT NULL REFERENCES productos (producto_id),
+    cantidad     integer NOT NULL CHECK (cantidad &gt; 0),
+    comentario   text,
+    creada_en    timestamptz NOT NULL DEFAULT now()
+);</code></pre>
+<p>Agrega <code>Field</code> a la importación de Pydantic (<code>from pydantic import BaseModel, Field</code>) y estos dos modelos junto a los otros:</p>
+<pre><code class="language-python">class SolicitudNueva(BaseModel):
+    """Lo que envía la app para pedir que repongan un producto en una sucursal."""
+    sucursal_id: int
+    producto_id: int
+    cantidad: int = Field(gt=0, le=500)
+    comentario: str | None = Field(default=None, max_length=200)
+
+
+class Solicitud(SolicitudNueva):
+    """Una solicitud ya guardada, con su número y la fecha en que se creó."""
+    solicitud_id: int
+    creada_en: dt.datetime</code></pre>
+<p>Y la ruta al final de <code>main.py</code>:</p>
+<pre><code class="language-python">@app.post("/solicitudes", response_model=Solicitud, status_code=201)
+def crear_solicitud(solicitud: SolicitudNueva):
+    """
+    Inputs: solicitud (SolicitudNueva), el cuerpo JSON de la petición, ya validado.
+    Return: la solicitud guardada, con su número y fecha, y el código 201 (creado).
+    Qué hace: la inserta con parámetros y devuelve lo que guardó la base (RETURNING).
+              Si la sucursal o el producto no existen, responde 422 con un mensaje claro.
+    """
+    try:
+        filas = consultar(
+            """
+            INSERT INTO practica.solicitudes_reposicion (sucursal_id, producto_id, cantidad, comentario)
+            VALUES (%(sucursal_id)s, %(producto_id)s, %(cantidad)s, %(comentario)s)
+            RETURNING solicitud_id, sucursal_id, producto_id, cantidad, comentario, creada_en
+            """,
+            solicitud.model_dump(),
+        )
+    except psycopg.errors.ForeignKeyViolation:
+        raise HTTPException(status_code=422, detail="La sucursal o el producto no existe")
+    return filas[0]</code></pre>
 <ul>
-<li><strong>Una ruta POST</strong> que cree registros en una tabla del esquema <code>practica</code>, validando el cuerpo con un modelo Pydantic y respondiendo 201.</li>
-<li><strong>Un Dockerfile</strong> para que la API corra en un contenedor, igual que tu PostgreSQL. Docker aparece en el 7% de los avisos de desarrollo.</li>
-<li><strong>Integración continua:</strong> un flujo de GitHub Actions que corra <code>pytest</code> en cada push. Así tu repositorio muestra la marca verde de pruebas que pasan.</li>
+<li><code>@app.post</code> con <code>status_code=201</code>: 201 significa "creado", el código correcto cuando una petición agrega algo.</li>
+<li>El parámetro <code>solicitud: SolicitudNueva</code> no viene de la URL sino del <strong>cuerpo</strong> de la petición, en JSON. FastAPI lo valida con el modelo: <code>Field(gt=0, le=500)</code> rechaza cantidades fuera de rango con 422, antes de llegar a la base.</li>
+<li><code>Solicitud</code> hereda de <code>SolicitudNueva</code> y agrega lo que pone la base: el número y la fecha. <code>RETURNING</code> devuelve la fila recién insertada, así la respuesta muestra exactamente lo que quedó guardado.</li>
+<li><code>consultar</code> sirve tal cual: el <code>with</code> de psycopg confirma la transacción (commit) al salir sin errores. Si la sucursal o el producto no existen, la clave foránea falla, y la API lo traduce a un 422 con un mensaje claro.</li>
+</ul>
+<pre><code class="language-bash">curl -s -X POST http://127.0.0.1:8000/solicitudes -H "Content-Type: application/json" -d '{"sucursal_id": 1, "producto_id": 16, "cantidad": 12, "comentario": "Se agotó el fin de semana"}'</code></pre>
+<pre class="salida"><code class="nohighlight">{"sucursal_id":1,"producto_id":16,"cantidad":12,"comentario":"Se agotó el fin de semana","solicitud_id":1,"creada_en":"2026-12-12T21:54:12.912563Z"}</code></pre>
+<p>El número y la fecha cambian en cada llamada. Agrega estas pruebas a <code>test_main.py</code>; con ellas son diez, y pasan todas:</p>
+<pre><code class="language-python">def test_crear_solicitud():
+    """
+    Inputs: ninguno.
+    Return: None.
+    Qué hace: una solicitud válida se guarda y responde 201 con su número.
+    """
+    respuesta = cliente.post("/solicitudes", json={"sucursal_id": 1, "producto_id": 16, "cantidad": 12})
+    assert respuesta.status_code == 201
+    assert respuesta.json()["cantidad"] == 12
+    assert respuesta.json()["solicitud_id"] &gt; 0
+
+
+def test_solicitud_con_cantidad_negativa_da_422():
+    """
+    Inputs: ninguno.
+    Return: None.
+    Qué hace: Pydantic rechaza una cantidad menor o igual a cero antes de llegar a la base.
+    """
+    respuesta = cliente.post("/solicitudes", json={"sucursal_id": 1, "producto_id": 16, "cantidad": -3})
+    assert respuesta.status_code == 422
+
+
+def test_solicitud_de_producto_inexistente_da_422():
+    """
+    Inputs: ninguno.
+    Return: None.
+    Qué hace: la clave foránea rechaza un producto que no existe, y la API lo explica.
+    """
+    respuesta = cliente.post("/solicitudes", json={"sucursal_id": 1, "producto_id": 9999, "cantidad": 5})
+    assert respuesta.status_code == 422
+    assert respuesta.json() == {"detail": "La sucursal o el producto no existe"}</code></pre>
+<p>Las pruebas dejan filas en la tabla cada vez que corren. Para limpiarla: <code>TRUNCATE practica.solicitudes_reposicion;</code>. En una empresa, además, la API se conectaría con un usuario que solo puede insertar en esa tabla, como el de <a href="../sql/6-crear-y-modificar.html#permisos">la página 6 de SQL</a>.</p>
+</details>
+
+<ul>
+<li><strong>Un Dockerfile</strong> para que la API corra en un contenedor, igual que tu PostgreSQL. La documentación de FastAPI trae un <a href="https://fastapi.tiangolo.com/es/deployment/docker/">ejemplo paso a paso, en español</a>. Un detalle que no dice: dentro del contenedor, <code>localhost</code> es el propio contenedor, no tu computador, así que la API no encontraría la base. En Linux, la forma simple es ejecutarlo con <code>docker run --network host ...</code>, que le da al contenedor la misma red que tu computador. Docker aparece en el 7% de los avisos de desarrollo.</li>
+<li><strong>Integración continua:</strong> un flujo de GitHub Actions que corra <code>pytest</code> en cada push, para que tu repositorio muestre la marca verde de pruebas que pasan. Lo difícil es que las pruebas necesitan la base con datos: el flujo tiene que levantar un PostgreSQL como servicio y cargarle los datos antes. La <a href="https://docs.github.com/es/actions/use-cases-and-examples/using-containerized-services/creating-postgresql-service-containers">guía oficial de contenedores de servicio con PostgreSQL</a> explica cómo.</li>
 </ul>
 <p>La solución de referencia completa está en <a href="https://github.com/Gabobriel7/guia-practicas/tree/main/soluciones/proyecto-6-api"><code>soluciones/proyecto-6-api/</code></a>.</p>
 

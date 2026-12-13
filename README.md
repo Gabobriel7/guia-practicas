@@ -18,7 +18,7 @@ guia-practicas/
 ├── python/                  3 páginas de Python y pandas
 ├── power-bi/                4 páginas de Power BI
 ├── complementos/            IA, nube, APIs, soporte y redes, otros temas
-├── proyectos/               los 7 proyectos
+├── proyectos/               los 7 proyectos, cada uno con su guía paso a paso
 ├── postular/                CV, LinkedIn, GitHub y entrevistas
 ├── recursos.html
 ├── assets/                  estilo, comportamiento y gráficos de la guía

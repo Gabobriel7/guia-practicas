@@ -113,7 +113,10 @@ Description=Reporte comercial mensual de Comercial Copihue
 [Service]
 Type=oneshot
 WorkingDirectory=%h/Proyectos/reporte-automatico
+ExecStartPre=/usr/bin/docker start practica-postgres
+ExecStartPre=/bin/sh -c 'for i in $$(seq 30); do docker exec practica-postgres pg_isready -q -U postgres &amp;&amp; exit 0; sleep 1; done; exit 1'
 ExecStart=%h/Proyectos/reporte-automatico/.venv/bin/python reporte.py</code></pre>
+<p>Las dos líneas <code>ExecStartPre</code> corren antes del script. Como la base suele estar apagada (la enciendes solo cuando la usas), la primera la enciende; si ya estaba encendida, no pasa nada. La segunda espera hasta 30 segundos a que PostgreSQL acepte conexiones: <code>pg_isready</code> responde con éxito apenas está lista. El <code>$$</code> es porque systemd usa <code>$</code> para sus propias variables; <code>$$</code> le dice que deje pasar un <code>$</code> normal. Si una de estas líneas falla, el script no se ejecuta y la ejecución queda marcada como fallida.</p>
 <p>El segundo dice <em>cuándo</em>:</p>
 <pre><code class="language-ini"># ~/.config/systemd/user/reporte-copihue.timer
 [Unit]
@@ -134,6 +137,783 @@ journalctl --user -u reporte-copihue.service         # ver qué pasó
 systemd-analyze calendar '*-*-01 08:00:00'           # comprobar la expresión de fecha</code></pre>
 <aside class="nota"><strong>Dos detalles</strong>Los temporizadores de usuario corren mientras tienes la sesión iniciada; para que corran aunque no hayas entrado, activa <code>loginctl enable-linger</code>. Y la alternativa clásica es <code>cron</code> (no viene instalado en CachyOS; se instala con <code>sudo pacman -S cronie</code>). En Windows, lo mismo se hace con el Programador de tareas, y en empresas con herramientas como Airflow o Power Automate.</aside>
 
+<h2 id="guia">Guía paso a paso</h2>
+<p>Para cuando te atasques. Intenta primero con los pasos de arriba; si algo no te sale, abre solo el paso que necesitas. Cada paso trae el código, por qué está escrito así y cómo probarlo antes de seguir. Al final está el script completo, probado: genera exactamente la salida de noviembre que viste arriba.</p>
+
+<details class="paso"><summary>Paso 1. Crear el proyecto</summary>
+<p>Crea la carpeta, el entorno virtual y los archivos de configuración:</p>
+<pre><code class="language-bash">mkdir -p ~/Proyectos/reporte-automatico
+cd ~/Proyectos/reporte-automatico
+python -m venv .venv
+source .venv/bin/activate.fish
+pip install pandas sqlalchemy "psycopg[binary]" openpyxl python-dotenv pytest
+printf 'pandas\nsqlalchemy\npsycopg[binary]\nopenpyxl\npython-dotenv\npytest\n' &gt; requirements.txt
+printf 'DB_URL=postgresql+psycopg://postgres:practica@localhost:5432/tienda\n' &gt; .env
+printf 'DB_URL=postgresql+psycopg://USUARIO:CLAVE@localhost:5432/tienda\n' &gt; .env.ejemplo
+printf '.venv/\n__pycache__/\n.pytest_cache/\n.env\nsalidas/\n' &gt; .gitignore
+git init</code></pre>
+<ul>
+<li><code>.env</code> guarda la conexión, con la clave. No se sube a GitHub: por eso está en el <code>.gitignore</code>.</li>
+<li><code>.env.ejemplo</code> es la plantilla que sí se sube: quien clone tu repositorio la copia como <code>.env</code> y pone su propia clave. Con la base de práctica la clave es "practica" y no es secreta, pero en una empresa sería real, y lo que se evalúa es el hábito.</li>
+<li><code>salidas/</code> tampoco se sube, porque el script la regenera cada vez.</li>
+</ul>
+<p>Si usas bash en vez de fish, activa el entorno con <code>source .venv/bin/activate</code>. Abre la carpeta con <code>code .</code>, elige el Python de <code>.venv</code> como intérprete (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>, "Python: Select Interpreter") y enciende la base: <code>docker start practica-postgres</code> funciona desde cualquier carpeta.</p>
+</details>
+
+<details class="paso"><summary>Paso 2. La cabecera: importaciones, constantes y consultas</summary>
+<p>Crea <code>reporte.py</code> con esta primera parte. Todo lo que es fijo queda arriba y con nombre: la conexión por defecto, las carpetas, los colores y las tres consultas.</p>
+<pre><code class="language-python">"""
+Reporte comercial mensual automático de Comercial Copihue (datos ficticios).
+
+Uso, desde la carpeta del proyecto y con el entorno virtual activo:
+    python reporte.py --mes 2026-11
+Sin --mes, usa el último mes completo. Genera salidas/reporte_AAAA-MM.xlsx con un resumen,
+el detalle por sucursal con un gráfico y el top 10 de productos, y deja registro en
+salidas/reporte.log. La conexión se lee de DB_URL, en el archivo .env.
+"""
+import argparse
+import datetime as dt
+import logging
+import os
+from pathlib import Path
+
+import pandas as pd
+from dotenv import load_dotenv
+from openpyxl.chart import BarChart, Reference
+from openpyxl.styles import Font, PatternFill
+from sqlalchemy import create_engine, text
+from sqlalchemy.exc import OperationalError
+
+URL_LOCAL = "postgresql+psycopg://postgres:practica@localhost:5432/tienda"
+CARPETA = Path(__file__).resolve().parent
+SALIDA = CARPETA / "salidas"
+ROJO = PatternFill("solid", start_color="F8D7D5")
+ENCABEZADO = PatternFill("solid", start_color="D9EDEA")
+PORCENTAJES = {"Variación contra el mes anterior", "Porcentaje online", "Cumplimiento de la meta"}
+
+SQL_TOTALES = text("""
+    SELECT coalesce(sum(monto), 0)                                 AS venta,
+           count(DISTINCT pedido_id)                               AS pedidos,
+           coalesce(sum(monto) FILTER (WHERE canal &lt;&gt; 'Tienda'), 0) AS venta_online
+    FROM ventas_detalle
+    WHERE estado = 'Entregado' AND fecha &gt;= :inicio AND fecha &lt; :fin
+""")
+
+SQL_SUCURSALES = text("""
+    WITH venta AS (
+        SELECT sucursal_id, sum(monto) AS venta, count(DISTINCT pedido_id) AS pedidos
+        FROM ventas_detalle
+        WHERE estado = 'Entregado' AND fecha &gt;= :inicio AND fecha &lt; :fin
+        GROUP BY sucursal_id
+    )
+    SELECT s.nombre               AS sucursal,
+           m.meta_venta           AS meta,
+           coalesce(v.venta, 0)   AS venta,
+           coalesce(v.pedidos, 0) AS pedidos
+    FROM metas m
+    JOIN sucursales s ON s.sucursal_id = m.sucursal_id
+    LEFT JOIN venta v ON v.sucursal_id = m.sucursal_id
+    WHERE m.mes = :inicio
+    ORDER BY s.nombre
+""")
+
+SQL_PRODUCTOS = text("""
+    SELECT producto, categoria, sum(cantidad) AS unidades, sum(monto) AS venta
+    FROM ventas_detalle
+    WHERE estado = 'Entregado' AND fecha &gt;= :inicio AND fecha &lt; :fin
+    GROUP BY producto, categoria
+    ORDER BY venta DESC
+    LIMIT 10
+""")</code></pre>
+<ul>
+<li><code>CARPETA</code> es la carpeta del script. Las rutas se arman desde ahí, así funciona aunque lo ejecutes desde otra carpeta, que es justo lo que hará systemd.</li>
+<li><code>PORCENTAJES</code> es un conjunto (<code>set</code>) con los indicadores que se muestran como porcentaje. Se usa un conjunto porque solo se le pregunta "¿está este nombre?".</li>
+<li><strong><code>SQL_TOTALES</code>:</strong> <code>coalesce(sum(monto), 0)</code> porque la suma de cero filas es NULL (en Python, <code>None</code>); con <code>coalesce</code> da 0, y el mes sin datos lo maneja el script en vez de caerse. <code>FILTER (WHERE canal &lt;&gt; 'Tienda')</code> suma la venta online (Web y App) en la misma pasada, como en la pregunta 3 del Proyecto 1.</li>
+<li><strong><code>SQL_SUCURSALES</code>:</strong> agrega la venta en el <code>WITH</code> antes de unir con las metas. Unir primero y sumar después infla los totales (lo viste en la pregunta 5 del Proyecto 1). Parte desde <code>metas</code> con <code>LEFT JOIN</code> para que una sucursal con meta y sin ventas aparezca con 0 en vez de desaparecer.</li>
+<li>Solo se cuentan los pedidos entregados, igual que en el Proyecto 2, para que los números coincidan.</li>
+</ul>
+<p>Antes de seguir, prueba cada consulta en DBeaver. Si te pide valores para <code>:inicio</code> y <code>:fin</code>, escribe <code>'2026-11-01'</code> y <code>'2026-12-01'</code>, con comillas; o reemplázalos a mano en el texto.</p>
+</details>
+
+<details class="paso"><summary>Paso 3. Elegir el mes</summary>
+<pre><code class="language-python">def leer_argumentos():
+    """
+    Inputs: ninguno (lee la línea de comandos).
+    Return: objeto con el atributo mes (texto AAAA-MM o None).
+    Qué hace: define la opción --mes y su ayuda, que se ve con --help.
+    """
+    parser = argparse.ArgumentParser(description="Genera el reporte comercial de un mes en Excel.")
+    parser.add_argument("--mes", help="Mes del reporte en formato AAAA-MM (por defecto, el último mes completo)")
+    return parser.parse_args()</code></pre>
+<pre><code class="language-python">def rango_del_mes(texto=None, hoy=None):
+    """
+    Inputs: texto (str AAAA-MM o None) y hoy (date, para poder probar la función).
+    Return: (inicio, fin), el primer día del mes y el primer día del mes siguiente.
+    Qué hace: si no se indica mes, toma el último mes completo antes de hoy.
+    """
+    if texto:
+        inicio = dt.datetime.strptime(texto, "%Y-%m").date()
+    else:
+        hoy = hoy or dt.date.today()
+        inicio = (hoy.replace(day=1) - dt.timedelta(days=1)).replace(day=1)
+    fin = (inicio.replace(day=28) + dt.timedelta(days=4)).replace(day=1)
+    return inicio, fin</code></pre>
+<ul>
+<li><code>argparse</code> define la opción <code>--mes</code>. Si no la das, <code>leer_argumentos().mes</code> vale <code>None</code>. La ayuda de <code>--help</code> se arma sola con los textos de <code>description</code> y <code>help</code>.</li>
+<li><code>strptime(texto, "%Y-%m")</code> convierte "2026-11" en una fecha y hora; <code>.date()</code> deja solo la fecha: el 1 de noviembre de 2026.</li>
+<li>Sin mes: <code>hoy.replace(day=1)</code> es el primer día del mes actual; un día antes es el último día del mes anterior, y <code>.replace(day=1)</code> lleva al primer día de ese mes. En enero pasa solo a diciembre del año anterior.</li>
+<li><strong>El fin del mes:</strong> todos los meses tienen al menos 28 días. El día 28 más 4 días cae siempre en el mes siguiente (entre el 1 y el 4), y <code>.replace(day=1)</code> lleva al primer día. Funciona en diciembre y en febrero de años bisiestos.</li>
+<li>El parámetro <code>hoy</code> existe para poder probar la función con cualquier fecha (lo usan las pruebas del paso 8). En el uso normal no se pasa y vale la fecha de hoy.</li>
+<li>El fin queda <strong>excluido</strong> (<code>fecha &lt; :fin</code>): así no hay que saber cuántos días tiene el mes, y funcionaría igual si <code>fecha</code> tuviera horas.</li>
+</ul>
+<p>Pruébala desde la terminal, en la carpeta del proyecto:</p>
+<pre><code class="language-plaintext">$ python
+&gt;&gt;&gt; from reporte import rango_del_mes
+&gt;&gt;&gt; rango_del_mes("2026-12")
+(datetime.date(2026, 12, 1), datetime.date(2027, 1, 1))
+&gt;&gt;&gt; exit()</code></pre>
+<p><strong>Otra forma:</strong> sumar un mes con <code>relativedelta</code> (viene instalado con pandas) o usar los períodos de pandas. Las dos dan las mismas fechas:</p>
+<pre><code class="language-python">from dateutil.relativedelta import relativedelta
+fin = inicio + relativedelta(months=1)
+
+import pandas as pd
+periodo = pd.Period("2026-11", freq="M")
+inicio, fin = periodo.start_time.date(), (periodo + 1).start_time.date()</code></pre>
+</details>
+
+<details class="paso"><summary>Paso 4. Consultar la base</summary>
+<pre><code class="language-python">def consultar(motor, inicio, fin):
+    """
+    Inputs: motor (SQLAlchemy), inicio y fin (date) del mes.
+    Return: diccionario con totales del mes, del mes anterior, sucursales y productos.
+    Qué hace: corre las consultas parametrizadas (la base hace los cálculos pesados),
+              convierte los montos a números de Python y agrega el cumplimiento por sucursal.
+    """
+    inicio_anterior = (inicio - dt.timedelta(days=1)).replace(day=1)
+    with motor.connect() as conexion:
+        totales = conexion.execute(SQL_TOTALES, {"inicio": inicio, "fin": fin}).mappings().one()
+        anterior = conexion.execute(SQL_TOTALES, {"inicio": inicio_anterior, "fin": inicio}).mappings().one()
+        sucursales = pd.read_sql(SQL_SUCURSALES, conexion, params={"inicio": inicio, "fin": fin})
+        productos = pd.read_sql(SQL_PRODUCTOS, conexion, params={"inicio": inicio, "fin": fin})
+    sucursales[["meta", "venta"]] = sucursales[["meta", "venta"]].astype(float)
+    sucursales["cumplimiento"] = sucursales["venta"] / sucursales["meta"]
+    productos["venta"] = productos["venta"].astype(float)
+    return {
+        "venta": float(totales["venta"]),
+        "pedidos": int(totales["pedidos"]),
+        "venta_online": float(totales["venta_online"]),
+        "venta_anterior": float(anterior["venta"]),
+        "sucursales": sucursales,
+        "productos": productos,
+    }</code></pre>
+<ul>
+<li><code>inicio_anterior</code> es el primer día del mes anterior, con el mismo truco del paso 3. El mes anterior va de <code>inicio_anterior</code> a <code>inicio</code>, y por eso la misma consulta <code>SQL_TOTALES</code> sirve para los dos meses.</li>
+<li><code>with motor.connect() as conexion:</code> abre una conexión y la cierra al salir del bloque, aunque haya un error. Las cuatro consultas usan la misma.</li>
+<li><code>.mappings().one()</code> entrega una fila a la que se le piden los valores por nombre (<code>totales["venta"]</code>). <code>.one()</code> falla si no hay exactamente una fila; una suma sin <code>GROUP BY</code> devuelve siempre una.</li>
+<li><code>pd.read_sql(consulta, conexion, params=...)</code> entrega directamente una tabla de pandas.</li>
+<li>Los montos de PostgreSQL de tipo <code>numeric</code> llegan a Python como <code>Decimal</code>, un tipo exacto que no se mezcla con <code>float</code>: <code>Decimal(...) * 1.19</code> da <code>TypeError</code>. Por eso se convierten con <code>float()</code> y <code>astype(float)</code> apenas se leen, y después no hay que pensar en eso.</li>
+<li>Devuelve un diccionario: cada dato con su nombre es más claro que una tupla de seis valores.</li>
+</ul>
+<p>Pruébala con la base encendida, en la misma consola de Python:</p>
+<pre><code class="language-plaintext">&gt;&gt;&gt; from sqlalchemy import create_engine
+&gt;&gt;&gt; from reporte import URL_LOCAL, consultar, rango_del_mes
+&gt;&gt;&gt; inicio, fin = rango_del_mes("2026-11")
+&gt;&gt;&gt; datos = consultar(create_engine(URL_LOCAL), inicio, fin)
+&gt;&gt;&gt; datos["venta"], datos["pedidos"]
+(77363837.5, 1119)
+&gt;&gt;&gt; datos["sucursales"].head(3)
+              sucursal       meta      venta  pedidos  cumplimiento
+0  Copihue Antofagasta  6900000.0  4929674.5       60      0.714446
+1   Copihue Concepción  6300000.0  5809336.0       88      0.922117
+2    Copihue La Serena  5100000.0  3931575.5       57      0.770897</code></pre>
+<p>Los montos tienen decimales porque algunos productos llevan descuento; al mostrarlos se redondean.</p>
+</details>
+
+<details class="paso"><summary>Paso 5. Calcular los indicadores</summary>
+<pre><code class="language-python">def calcular_indicadores(datos):
+    """
+    Inputs: datos (diccionario devuelto por consultar).
+    Return: lista de pares (nombre del indicador, valor) para la hoja Resumen.
+    Qué hace: calcula ticket, variación, porcentaje online y cumplimiento de la meta.
+    """
+    venta, pedidos = datos["venta"], datos["pedidos"]
+    meta = datos["sucursales"]["meta"].sum()
+    anterior = datos["venta_anterior"]
+    return [
+        ("Venta del mes", venta),
+        ("Variación contra el mes anterior", venta / anterior - 1 if anterior else None),
+        ("Pedidos", pedidos),
+        ("Ticket promedio", venta / pedidos),
+        ("Porcentaje online", datos["venta_online"] / venta),
+        ("Meta del mes", meta),
+        ("Cumplimiento de la meta", venta / meta if meta else None),
+        ("Sucursales bajo la meta", int((datos["sucursales"]["cumplimiento"] &lt; 1).sum())),
+    ]</code></pre>
+<ul>
+<li>La meta del mes es la suma de las metas de las sucursales.</li>
+<li><code>venta / anterior - 1 if anterior else None</code> es una condición en una línea: si el mes anterior no tiene ventas (como enero de 2025, el primer mes de la base), no hay contra qué comparar, y dividir por 0 daría <code>ZeroDivisionError</code>. <code>None</code> se muestra después como "sin dato".</li>
+<li><code>cumplimiento &lt; 1</code> da una serie de verdadero o falso, y <code>.sum()</code> cuenta los verdaderos. <code>int()</code> lo deja como un entero común de Python.</li>
+<li>Devuelve una lista de pares en vez de un diccionario para conservar el orden: así salen en la hoja Resumen y en el registro.</li>
+</ul>
+<pre><code class="language-plaintext">&gt;&gt;&gt; from reporte import calcular_indicadores
+&gt;&gt;&gt; calcular_indicadores(datos)[:3]
+[('Venta del mes', 77363837.5), ('Variación contra el mes anterior', 0.03717831002001026), ('Pedidos', 1119)]</code></pre>
+</details>
+
+<details class="paso"><summary>Paso 6. Escribir el Excel con formato y gráfico</summary>
+<pre><code class="language-python">def dar_formato(hoja, formatos, fila_encabezado=1):
+    """
+    Inputs: hoja (openpyxl), formatos (diccionario letra de columna -&gt; formato de número)
+            y fila_encabezado (int).
+    Return: None.
+    Qué hace: encabezado en negrita con color, anchos de columna y formato de números.
+    """
+    for celda in hoja[fila_encabezado]:
+        celda.font = Font(bold=True)
+        celda.fill = ENCABEZADO
+    for letra, ancho in zip("ABCDEF", (34, 16, 16, 12, 14, 14)):
+        hoja.column_dimensions[letra].width = ancho
+    for letra, formato in formatos.items():
+        for celda in hoja[letra][fila_encabezado:]:
+            celda.number_format = formato</code></pre>
+<pre><code class="language-python">def escribir_excel(ruta, inicio, indicadores, sucursales, productos):
+    """
+    Inputs: ruta (Path) del archivo, inicio (date) del mes, indicadores, sucursales y productos.
+    Return: None.
+    Qué hace: escribe tres hojas con formato, pinta de rojo las sucursales bajo la meta
+              y agrega un gráfico de barras con el cumplimiento de cada una.
+    """
+    resumen = pd.DataFrame(indicadores, columns=["Indicador", "Valor"])
+    with pd.ExcelWriter(ruta, engine="openpyxl") as libro:
+        resumen.to_excel(libro, sheet_name="Resumen", index=False, startrow=2)
+        sucursales.to_excel(libro, sheet_name="Sucursales", index=False)
+        productos.to_excel(libro, sheet_name="Top productos", index=False)
+
+        hoja = libro.sheets["Resumen"]
+        hoja["A1"] = f"Reporte comercial de {inicio:%m-%Y}"
+        hoja["A1"].font = Font(bold=True, size=14)
+        dar_formato(hoja, {}, fila_encabezado=3)
+        for nombre, valor in hoja.iter_rows(min_row=4, max_col=2):
+            valor.number_format = "0.0%" if nombre.value in PORCENTAJES else "#,##0"
+
+        hoja = libro.sheets["Sucursales"]
+        dar_formato(hoja, {"B": "#,##0", "C": "#,##0", "D": "#,##0", "E": "0.0%"})
+        for fila in hoja.iter_rows(min_row=2):
+            if fila[4].value is not None and fila[4].value &lt; 1:
+                for celda in fila:
+                    celda.fill = ROJO
+        grafico = BarChart()
+        grafico.type = "bar"
+        grafico.title = "Cumplimiento de la meta"
+        grafico.add_data(Reference(hoja, min_col=5, min_row=1, max_row=hoja.max_row), titles_from_data=True)
+        grafico.set_categories(Reference(hoja, min_col=1, min_row=2, max_row=hoja.max_row))
+        grafico.legend = None
+        grafico.height, grafico.width = 9, 16
+        hoja.add_chart(grafico, "G2")
+
+        dar_formato(libro.sheets["Top productos"], {"C": "#,##0", "D": "#,##0"})</code></pre>
+<ul>
+<li><code>pd.ExcelWriter(ruta, engine="openpyxl")</code> abre un libro para escribir varias hojas; al salir del <code>with</code> se guarda. Cada <code>to_excel</code> escribe una hoja: <code>index=False</code> evita la columna 0, 1, 2… y <code>startrow=2</code> deja las dos primeras filas para el título.</li>
+<li><code>libro.sheets["Resumen"]</code> es la hoja de openpyxl, para darle formato después de escribirla. En openpyxl, <code>hoja["A1"]</code> es una celda, <code>hoja[3]</code> son las celdas de la fila 3 y <code>hoja["B"]</code> las de la columna B. Esta última es una tupla que parte en la fila 1 (posición 0), por eso <code>[fila_encabezado:]</code> salta hasta después del encabezado.</li>
+<li><code>number_format</code> usa los mismos códigos que el formato personalizado de Excel: <code>"#,##0"</code> separa miles (Excel muestra puntos o comas según la configuración regional de quien abre el archivo) y <code>"0.0%"</code> es porcentaje con un decimal.</li>
+<li><code>fila[4]</code> es la quinta celda de la fila: la columna E, el cumplimiento. El relleno rojo queda fijo; si alguien cambia los números después, el color no se actualiza. Para un formato condicional de verdad, openpyxl tiene reglas como las de Excel (<a href="https://openpyxl.readthedocs.io/en/stable/formatting.html">documentación de formato condicional</a>).</li>
+<li>El gráfico: <code>type = "bar"</code> hace barras horizontales (<code>"col"</code> las haría verticales). <code>Reference(hoja, min_col=5, min_row=1, ...)</code> toma la columna E desde el encabezado, que <code>titles_from_data=True</code> usa como nombre de la serie, y las categorías son los nombres de la columna A desde la fila 2. Se ancla en la celda G2.</li>
+<li>Las posiciones (la columna 5, <code>fila[4]</code>, las letras de los formatos) dependen del orden de las columnas de <code>SQL_SUCURSALES</code>. Si cambias la consulta, revísalas.</li>
+</ul>
+<p>Pruébala en la misma consola, y abre el archivo:</p>
+<pre><code class="language-plaintext">&gt;&gt;&gt; from pathlib import Path
+&gt;&gt;&gt; from reporte import escribir_excel
+&gt;&gt;&gt; escribir_excel(Path("prueba.xlsx"), inicio, calcular_indicadores(datos), datos["sucursales"], datos["productos"])
+&gt;&gt;&gt; exit()</code></pre>
+<pre><code class="language-bash">xdg-open prueba.xlsx</code></pre>
+<p><code>xdg-open</code> abre el archivo con el programa predeterminado (LibreOffice Calc, si lo tienes). Debe tener tres hojas: Resumen con el título y 8 indicadores; Sucursales con 10 filas, 6 de ellas en rojo, y el gráfico al lado; y Top productos con 10 filas. Para verlo como lo vería tu jefatura, súbelo a OneDrive y ábrelo con Excel en la web. Después borra <code>prueba.xlsx</code>.</p>
+</details>
+
+<details class="paso"><summary>Paso 7. Juntarlo en main: registro, .env y errores</summary>
+<pre><code class="language-python">def formatear(nombre, valor):
+    """
+    Inputs: nombre del indicador y su valor.
+    Return: texto para mostrar en la terminal (porcentaje o número con puntos de miles).
+    Qué hace: decide el formato según el tipo de indicador.
+    """
+    if valor is None:
+        return "sin dato"
+    if nombre in PORCENTAJES:
+        return f"{valor:.1%}".replace(".", ",")
+    return f"{valor:,.0f}".replace(",", ".")</code></pre>
+<pre><code class="language-python">def main():
+    """
+    Inputs: ninguno.
+    Return: None.
+    Qué hace: carga .env, lee el mes, consulta, calcula, escribe el Excel y deja registro.
+              Si no puede conectarse a la base, registra el motivo y termina con código 1,
+              para que systemd marque la ejecución como fallida.
+    """
+    SALIDA.mkdir(exist_ok=True)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s",
+                        handlers=[logging.FileHandler(SALIDA / "reporte.log"), logging.StreamHandler()])
+    load_dotenv(CARPETA / ".env")
+    inicio, fin = rango_del_mes(leer_argumentos().mes)
+    motor = create_engine(os.environ.get("DB_URL", URL_LOCAL))
+    try:
+        datos = consultar(motor, inicio, fin)
+    except OperationalError as error:
+        logging.error("No se pudo conectar a la base de datos: %s", str(error.orig).splitlines()[0])
+        raise SystemExit(1)
+    if datos["pedidos"] == 0:
+        logging.warning("No hay ventas entre %s y %s; no se genera el reporte", inicio, fin)
+        return
+    indicadores = calcular_indicadores(datos)
+    ruta = SALIDA / f"reporte_{inicio:%Y-%m}.xlsx"
+    escribir_excel(ruta, inicio, indicadores, datos["sucursales"], datos["productos"])
+    for nombre, valor in indicadores:
+        logging.info("%-34s %s", nombre, formatear(nombre, valor))
+    logging.info("Reporte guardado en %s", ruta.relative_to(CARPETA))</code></pre>
+<ul>
+<li><code>formatear</code>: Python escribe los números a la inglesa. <code>f"{valor:,.0f}"</code> da "77,363,838" y el <code>replace</code> lo deja como "77.363.838"; <code>f"{valor:.1%}"</code> da "93.7%" y queda "93,7%".</li>
+<li><code>logging.basicConfig</code> configura el registro una vez: nivel INFO (muestra información, advertencias y errores), cada línea con fecha, hora y nivel, y dos destinos: el archivo <code>salidas/reporte.log</code>, que acumula la historia de cada ejecución, y la terminal. Cuando corre con systemd, lo de la terminal queda en el journal.</li>
+<li><code>load_dotenv(CARPETA / ".env")</code> lee <code>.env</code> y pone sus variables en <code>os.environ</code>, donde las busca <code>os.environ.get("DB_URL", URL_LOCAL)</code>. Si ya existe una variable <code>DB_URL</code> en tu terminal, esa gana: <code>load_dotenv</code> no la reemplaza.</li>
+<li><code>create_engine</code> todavía no se conecta; la conexión ocurre en <code>consultar</code>, y por eso el <code>try</code> envuelve esa llamada. <code>OperationalError</code> es el error de conexión: base apagada, clave mala o base que no existe. <code>error.orig</code> es el error original del driver, y su primera línea dice el motivo.</li>
+<li><code>raise SystemExit(1)</code> termina con código 1. Para la terminal y para systemd, cualquier código distinto de 0 significa "falló".</li>
+<li>Si el mes no tiene pedidos, avisa y termina con <code>return</code>, sin crear un archivo vacío.</li>
+<li><code>"%-34s %s"</code> es el formato antiguo de Python, que <code>logging</code> sigue usando: rellena el nombre hasta 34 caracteres, alineado a la izquierda, para que los valores queden en columna.</li>
+</ul>
+<p>Termina el archivo con <code>if __name__ == "__main__": main()</code>, para que <code>main</code> corra al ejecutar el archivo y no cuando las pruebas lo importan. Ejecútalo:</p>
+<pre><code class="language-bash">python reporte.py --mes 2026-11</code></pre>
+<p>Cada línea empieza con la fecha y la hora (aquí se omiten):</p>
+<pre class="salida"><code class="nohighlight">INFO Venta del mes                      77.363.838
+INFO Variación contra el mes anterior   3,7%
+INFO Pedidos                            1.119
+INFO Ticket promedio                    69.137
+INFO Porcentaje online                  27,5%
+INFO Meta del mes                       82.600.000
+INFO Cumplimiento de la meta            93,7%
+INFO Sucursales bajo la meta            6
+INFO Reporte guardado en salidas/reporte_2026-11.xlsx</code></pre>
+<p>Prueba también los otros caminos. <code>python reporte.py --help</code> muestra:</p>
+<pre class="salida"><code class="nohighlight">usage: reporte.py [-h] [--mes MES]
+
+Genera el reporte comercial de un mes en Excel.
+
+options:
+  -h, --help  show this help message and exit
+  --mes MES   Mes del reporte en formato AAAA-MM (por defecto, el último mes
+              completo)</code></pre>
+<p><code>python reporte.py --mes 2026-12</code> debe avisar que no hay ventas y terminar. Y con la base apagada debe registrar el motivo y terminar con código 1 (<code>echo $status</code> es de fish; en bash es <code>echo $?</code>):</p>
+<pre><code class="language-bash">docker stop practica-postgres
+python reporte.py --mes 2026-11
+echo $status
+docker start practica-postgres</code></pre>
+<pre class="salida"><code class="nohighlight">ERROR No se pudo conectar a la base de datos: connection failed: connection to server at "127.0.0.1", port 5432 failed: Connection refused
+1</code></pre>
+</details>
+
+<details class="paso"><summary>El script completo</summary>
+<p>Por si quieres comparar el tuyo entero, o partir de una versión que funciona.</p>
+<pre><code class="language-python">"""
+Reporte comercial mensual automático de Comercial Copihue (datos ficticios).
+
+Uso, desde la carpeta del proyecto y con el entorno virtual activo:
+    python reporte.py --mes 2026-11
+Sin --mes, usa el último mes completo. Genera salidas/reporte_AAAA-MM.xlsx con un resumen,
+el detalle por sucursal con un gráfico y el top 10 de productos, y deja registro en
+salidas/reporte.log. La conexión se lee de DB_URL, en el archivo .env.
+"""
+import argparse
+import datetime as dt
+import logging
+import os
+from pathlib import Path
+
+import pandas as pd
+from dotenv import load_dotenv
+from openpyxl.chart import BarChart, Reference
+from openpyxl.styles import Font, PatternFill
+from sqlalchemy import create_engine, text
+from sqlalchemy.exc import OperationalError
+
+URL_LOCAL = "postgresql+psycopg://postgres:practica@localhost:5432/tienda"
+CARPETA = Path(__file__).resolve().parent
+SALIDA = CARPETA / "salidas"
+ROJO = PatternFill("solid", start_color="F8D7D5")
+ENCABEZADO = PatternFill("solid", start_color="D9EDEA")
+PORCENTAJES = {"Variación contra el mes anterior", "Porcentaje online", "Cumplimiento de la meta"}
+
+SQL_TOTALES = text("""
+    SELECT coalesce(sum(monto), 0)                                 AS venta,
+           count(DISTINCT pedido_id)                               AS pedidos,
+           coalesce(sum(monto) FILTER (WHERE canal &lt;&gt; 'Tienda'), 0) AS venta_online
+    FROM ventas_detalle
+    WHERE estado = 'Entregado' AND fecha &gt;= :inicio AND fecha &lt; :fin
+""")
+
+SQL_SUCURSALES = text("""
+    WITH venta AS (
+        SELECT sucursal_id, sum(monto) AS venta, count(DISTINCT pedido_id) AS pedidos
+        FROM ventas_detalle
+        WHERE estado = 'Entregado' AND fecha &gt;= :inicio AND fecha &lt; :fin
+        GROUP BY sucursal_id
+    )
+    SELECT s.nombre               AS sucursal,
+           m.meta_venta           AS meta,
+           coalesce(v.venta, 0)   AS venta,
+           coalesce(v.pedidos, 0) AS pedidos
+    FROM metas m
+    JOIN sucursales s ON s.sucursal_id = m.sucursal_id
+    LEFT JOIN venta v ON v.sucursal_id = m.sucursal_id
+    WHERE m.mes = :inicio
+    ORDER BY s.nombre
+""")
+
+SQL_PRODUCTOS = text("""
+    SELECT producto, categoria, sum(cantidad) AS unidades, sum(monto) AS venta
+    FROM ventas_detalle
+    WHERE estado = 'Entregado' AND fecha &gt;= :inicio AND fecha &lt; :fin
+    GROUP BY producto, categoria
+    ORDER BY venta DESC
+    LIMIT 10
+""")
+
+
+def leer_argumentos():
+    """
+    Inputs: ninguno (lee la línea de comandos).
+    Return: objeto con el atributo mes (texto AAAA-MM o None).
+    Qué hace: define la opción --mes y su ayuda, que se ve con --help.
+    """
+    parser = argparse.ArgumentParser(description="Genera el reporte comercial de un mes en Excel.")
+    parser.add_argument("--mes", help="Mes del reporte en formato AAAA-MM (por defecto, el último mes completo)")
+    return parser.parse_args()
+
+
+def rango_del_mes(texto=None, hoy=None):
+    """
+    Inputs: texto (str AAAA-MM o None) y hoy (date, para poder probar la función).
+    Return: (inicio, fin), el primer día del mes y el primer día del mes siguiente.
+    Qué hace: si no se indica mes, toma el último mes completo antes de hoy.
+    """
+    if texto:
+        inicio = dt.datetime.strptime(texto, "%Y-%m").date()
+    else:
+        hoy = hoy or dt.date.today()
+        inicio = (hoy.replace(day=1) - dt.timedelta(days=1)).replace(day=1)
+    fin = (inicio.replace(day=28) + dt.timedelta(days=4)).replace(day=1)
+    return inicio, fin
+
+
+def consultar(motor, inicio, fin):
+    """
+    Inputs: motor (SQLAlchemy), inicio y fin (date) del mes.
+    Return: diccionario con totales del mes, del mes anterior, sucursales y productos.
+    Qué hace: corre las consultas parametrizadas (la base hace los cálculos pesados),
+              convierte los montos a números de Python y agrega el cumplimiento por sucursal.
+    """
+    inicio_anterior = (inicio - dt.timedelta(days=1)).replace(day=1)
+    with motor.connect() as conexion:
+        totales = conexion.execute(SQL_TOTALES, {"inicio": inicio, "fin": fin}).mappings().one()
+        anterior = conexion.execute(SQL_TOTALES, {"inicio": inicio_anterior, "fin": inicio}).mappings().one()
+        sucursales = pd.read_sql(SQL_SUCURSALES, conexion, params={"inicio": inicio, "fin": fin})
+        productos = pd.read_sql(SQL_PRODUCTOS, conexion, params={"inicio": inicio, "fin": fin})
+    sucursales[["meta", "venta"]] = sucursales[["meta", "venta"]].astype(float)
+    sucursales["cumplimiento"] = sucursales["venta"] / sucursales["meta"]
+    productos["venta"] = productos["venta"].astype(float)
+    return {
+        "venta": float(totales["venta"]),
+        "pedidos": int(totales["pedidos"]),
+        "venta_online": float(totales["venta_online"]),
+        "venta_anterior": float(anterior["venta"]),
+        "sucursales": sucursales,
+        "productos": productos,
+    }
+
+
+def calcular_indicadores(datos):
+    """
+    Inputs: datos (diccionario devuelto por consultar).
+    Return: lista de pares (nombre del indicador, valor) para la hoja Resumen.
+    Qué hace: calcula ticket, variación, porcentaje online y cumplimiento de la meta.
+    """
+    venta, pedidos = datos["venta"], datos["pedidos"]
+    meta = datos["sucursales"]["meta"].sum()
+    anterior = datos["venta_anterior"]
+    return [
+        ("Venta del mes", venta),
+        ("Variación contra el mes anterior", venta / anterior - 1 if anterior else None),
+        ("Pedidos", pedidos),
+        ("Ticket promedio", venta / pedidos),
+        ("Porcentaje online", datos["venta_online"] / venta),
+        ("Meta del mes", meta),
+        ("Cumplimiento de la meta", venta / meta if meta else None),
+        ("Sucursales bajo la meta", int((datos["sucursales"]["cumplimiento"] &lt; 1).sum())),
+    ]
+
+
+def dar_formato(hoja, formatos, fila_encabezado=1):
+    """
+    Inputs: hoja (openpyxl), formatos (diccionario letra de columna -&gt; formato de número)
+            y fila_encabezado (int).
+    Return: None.
+    Qué hace: encabezado en negrita con color, anchos de columna y formato de números.
+    """
+    for celda in hoja[fila_encabezado]:
+        celda.font = Font(bold=True)
+        celda.fill = ENCABEZADO
+    for letra, ancho in zip("ABCDEF", (34, 16, 16, 12, 14, 14)):
+        hoja.column_dimensions[letra].width = ancho
+    for letra, formato in formatos.items():
+        for celda in hoja[letra][fila_encabezado:]:
+            celda.number_format = formato
+
+
+def escribir_excel(ruta, inicio, indicadores, sucursales, productos):
+    """
+    Inputs: ruta (Path) del archivo, inicio (date) del mes, indicadores, sucursales y productos.
+    Return: None.
+    Qué hace: escribe tres hojas con formato, pinta de rojo las sucursales bajo la meta
+              y agrega un gráfico de barras con el cumplimiento de cada una.
+    """
+    resumen = pd.DataFrame(indicadores, columns=["Indicador", "Valor"])
+    with pd.ExcelWriter(ruta, engine="openpyxl") as libro:
+        resumen.to_excel(libro, sheet_name="Resumen", index=False, startrow=2)
+        sucursales.to_excel(libro, sheet_name="Sucursales", index=False)
+        productos.to_excel(libro, sheet_name="Top productos", index=False)
+
+        hoja = libro.sheets["Resumen"]
+        hoja["A1"] = f"Reporte comercial de {inicio:%m-%Y}"
+        hoja["A1"].font = Font(bold=True, size=14)
+        dar_formato(hoja, {}, fila_encabezado=3)
+        for nombre, valor in hoja.iter_rows(min_row=4, max_col=2):
+            valor.number_format = "0.0%" if nombre.value in PORCENTAJES else "#,##0"
+
+        hoja = libro.sheets["Sucursales"]
+        dar_formato(hoja, {"B": "#,##0", "C": "#,##0", "D": "#,##0", "E": "0.0%"})
+        for fila in hoja.iter_rows(min_row=2):
+            if fila[4].value is not None and fila[4].value &lt; 1:
+                for celda in fila:
+                    celda.fill = ROJO
+        grafico = BarChart()
+        grafico.type = "bar"
+        grafico.title = "Cumplimiento de la meta"
+        grafico.add_data(Reference(hoja, min_col=5, min_row=1, max_row=hoja.max_row), titles_from_data=True)
+        grafico.set_categories(Reference(hoja, min_col=1, min_row=2, max_row=hoja.max_row))
+        grafico.legend = None
+        grafico.height, grafico.width = 9, 16
+        hoja.add_chart(grafico, "G2")
+
+        dar_formato(libro.sheets["Top productos"], {"C": "#,##0", "D": "#,##0"})
+
+
+def formatear(nombre, valor):
+    """
+    Inputs: nombre del indicador y su valor.
+    Return: texto para mostrar en la terminal (porcentaje o número con puntos de miles).
+    Qué hace: decide el formato según el tipo de indicador.
+    """
+    if valor is None:
+        return "sin dato"
+    if nombre in PORCENTAJES:
+        return f"{valor:.1%}".replace(".", ",")
+    return f"{valor:,.0f}".replace(",", ".")
+
+
+def main():
+    """
+    Inputs: ninguno.
+    Return: None.
+    Qué hace: carga .env, lee el mes, consulta, calcula, escribe el Excel y deja registro.
+              Si no puede conectarse a la base, registra el motivo y termina con código 1,
+              para que systemd marque la ejecución como fallida.
+    """
+    SALIDA.mkdir(exist_ok=True)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s",
+                        handlers=[logging.FileHandler(SALIDA / "reporte.log"), logging.StreamHandler()])
+    load_dotenv(CARPETA / ".env")
+    inicio, fin = rango_del_mes(leer_argumentos().mes)
+    motor = create_engine(os.environ.get("DB_URL", URL_LOCAL))
+    try:
+        datos = consultar(motor, inicio, fin)
+    except OperationalError as error:
+        logging.error("No se pudo conectar a la base de datos: %s", str(error.orig).splitlines()[0])
+        raise SystemExit(1)
+    if datos["pedidos"] == 0:
+        logging.warning("No hay ventas entre %s y %s; no se genera el reporte", inicio, fin)
+        return
+    indicadores = calcular_indicadores(datos)
+    ruta = SALIDA / f"reporte_{inicio:%Y-%m}.xlsx"
+    escribir_excel(ruta, inicio, indicadores, datos["sucursales"], datos["productos"])
+    for nombre, valor in indicadores:
+        logging.info("%-34s %s", nombre, formatear(nombre, valor))
+    logging.info("Reporte guardado en %s", ruta.relative_to(CARPETA))
+
+
+if __name__ == "__main__":
+    main()</code></pre>
+</details>
+
+<details class="paso"><summary>Paso 8. Probar las fechas con pytest</summary>
+<p><code>rango_del_mes</code> es la función con la lógica más delicada (fin de año, años bisiestos, "el mes pasado"), y no necesita la base. Crea <code>test_reporte.py</code> en la carpeta del proyecto:</p>
+<pre><code class="language-python">"""
+Pruebas de rango_del_mes. Uso, desde la carpeta del proyecto: pytest -v
+"""
+import datetime as dt
+
+from reporte import rango_del_mes
+
+
+def test_mes_indicado():
+    """
+    Inputs: ninguno.
+    Return: None (falla si algo no se cumple).
+    Qué hace: noviembre va del 1 de noviembre al 1 de diciembre (este último excluido).
+    """
+    assert rango_del_mes("2026-11") == (dt.date(2026, 11, 1), dt.date(2026, 12, 1))
+
+
+def test_diciembre_termina_el_anio_siguiente():
+    """
+    Inputs: ninguno.
+    Return: None.
+    Qué hace: el fin de diciembre es el 1 de enero del año siguiente.
+    """
+    assert rango_del_mes("2026-12") == (dt.date(2026, 12, 1), dt.date(2027, 1, 1))
+
+
+def test_febrero_de_anio_bisiesto():
+    """
+    Inputs: ninguno.
+    Return: None.
+    Qué hace: febrero de 2028 tiene 29 días, y el rango igual debe terminar el 1 de marzo.
+    """
+    assert rango_del_mes("2028-02") == (dt.date(2028, 2, 1), dt.date(2028, 3, 1))
+
+
+def test_sin_mes_usa_el_ultimo_mes_completo():
+    """
+    Inputs: ninguno.
+    Return: None.
+    Qué hace: el 15 de enero de 2027, el último mes completo es diciembre de 2026.
+    """
+    assert rango_del_mes(hoy=dt.date(2027, 1, 15)) == (dt.date(2026, 12, 1), dt.date(2027, 1, 1))</code></pre>
+<p>pytest busca los archivos que empiezan con <code>test_</code> y ejecuta sus funciones <code>test_</code>; cada <code>assert</code> debe ser verdadero. Gracias al parámetro <code>hoy</code>, la cuarta prueba da lo mismo el día que la corras. Ejecútalas con <code>pytest -v</code>; el final de la salida debe ser:</p>
+<pre class="salida"><code class="nohighlight">collected 4 items
+
+test_reporte.py::test_mes_indicado PASSED                                [ 25%]
+test_reporte.py::test_diciembre_termina_el_anio_siguiente PASSED         [ 50%]
+test_reporte.py::test_febrero_de_anio_bisiesto PASSED                    [ 75%]
+test_reporte.py::test_sin_mes_usa_el_ultimo_mes_completo PASSED          [100%]
+
+============================== 4 passed in 0.26s ===============================</code></pre>
+<p>Las demás funciones necesitan la base. Probarlas también es posible (se llaman pruebas de integración), pero para este proyecto basta con la salida de noviembre del paso 7.</p>
+</details>
+
+<details class="paso"><summary>Paso 9. Programarlo y comprobar que funciona</summary>
+<p>Crea los dos archivos de la sección <a href="#programar">Programarlo en Linux con systemd</a>. Este comando crea la carpeta y los abre en VS Code; pega el contenido de cada uno y guarda:</p>
+<pre><code class="language-bash">mkdir -p ~/.config/systemd/user
+code ~/.config/systemd/user/reporte-copihue.service ~/.config/systemd/user/reporte-copihue.timer</code></pre>
+<p>Después revísalos, pruébalos y actívalos, en este orden:</p>
+<pre><code class="language-bash">systemd-analyze --user verify ~/.config/systemd/user/reporte-copihue.service ~/.config/systemd/user/reporte-copihue.timer
+systemctl --user daemon-reload
+systemctl --user start reporte-copihue.service
+systemctl --user status reporte-copihue.service
+journalctl --user -u reporte-copihue.service -n 20
+systemctl --user enable --now reporte-copihue.timer
+systemctl --user list-timers reporte-copihue.timer</code></pre>
+<ul>
+<li><code>verify</code> no muestra nada si los archivos están bien. Si dice <code>Command /home/tu-usuario/Proyectos/reporte-automatico/.venv/bin/python is not executable</code>, la ruta al Python del entorno virtual no existe: revisa dónde creaste el proyecto.</li>
+<li><code>start</code> lo ejecuta ahora mismo, sin esperar al día 1. Como es <code>Type=oneshot</code>, el comando espera a que termine (unos segundos: enciende la base y genera el reporte).</li>
+<li><code>status</code> muestra <code>inactive (dead)</code> con <code>status=0/SUCCESS</code> si todo salió bien: un servicio oneshot termina y queda inactivo. Si falló, dice <code>failed</code>.</li>
+<li><code>journalctl</code> muestra las mismas líneas que viste en la terminal y, si algo falló, el error completo.</li>
+<li><code>list-timers</code> muestra cuándo será la próxima ejecución: el día 1 del mes siguiente a las 08:00.</li>
+</ul>
+<p>Guarda también una copia en el proyecto, para que quede en GitHub y el README pueda explicar cómo instalarla:</p>
+<pre><code class="language-bash">mkdir -p systemd
+cp ~/.config/systemd/user/reporte-copihue.service ~/.config/systemd/user/reporte-copihue.timer systemd/</code></pre>
+<p><strong>La base queda encendida</strong> después del reporte. Apágala cuando no la uses, o agrega al servicio la línea <code>ExecStopPost=/usr/bin/docker stop practica-postgres</code>; ojo, que la apaga aunque la estuvieras usando en ese momento.</p>
+<p><strong>Otras opciones.</strong> En vez de <code>load_dotenv</code>, systemd puede leer el archivo con <code>EnvironmentFile=%h/Proyectos/reporte-automatico/.env</code> en la sección <code>[Service]</code>; pero al ejecutar a mano tendrías que cargar la variable tú. Y si prefieres cron, que es lo clásico, hay que instalarlo y editar la tabla de tareas:</p>
+<pre><code class="language-bash">sudo pacman -S cronie
+sudo systemctl enable --now cronie
+crontab -e</code></pre>
+<p>La línea que se agrega dice minuto, hora, día del mes, mes y día de la semana (<code>*</code> es "cualquiera"):</p>
+<pre><code class="language-plaintext">0 8 1 * * cd $HOME/Proyectos/reporte-automatico &amp;&amp; .venv/bin/python reporte.py</code></pre>
+<p>Cron no recupera la ejecución si el computador estaba apagado (systemd sí, con <code>Persistent=true</code>), y tampoco enciende la base antes. Por eso aquí se prefiere systemd.</p>
+</details>
+
+<details class="paso"><summary>Paso 10. README y publicar</summary>
+<p>Abre el Excel de noviembre (<code>xdg-open salidas/reporte_2026-11.xlsx</code>), toma una captura de la hoja Sucursales con <kbd>Imprimir pantalla</kbd> (en KDE abre Spectacle) y guárdala como <code>imagenes/sucursales.png</code>. Después crea <code>README.md</code>; esta estructura sirve (cambia <code>TU-USUARIO</code> por tu usuario de GitHub):</p>
+<pre><code class="language-plaintext"># Reporte comercial automático · Comercial Copihue
+
+Script en Python que genera solo el reporte comercial mensual: consulta PostgreSQL,
+calcula los indicadores y deja un Excel con formato, listo el día 1 de cada mes.
+Datos ficticios.
+
+![Hoja Sucursales del reporte](imagenes/sucursales.png)
+
+## Qué hace
+- Consulta la base con consultas parametrizadas.
+- Calcula venta, variación, pedidos, ticket promedio, porcentaje online y cumplimiento de la meta.
+- Genera salidas/reporte_AAAA-MM.xlsx con tres hojas: Resumen, Sucursales (las que están
+  bajo la meta en rojo, con un gráfico) y Top productos.
+- Deja registro en salidas/reporte.log. Si no hay datos o no hay conexión, avisa en vez de fallar.
+- Corre solo el día 1 de cada mes con un temporizador de systemd.
+
+## Cómo usarlo
+```bash
+git clone https://github.com/TU-USUARIO/reporte-automatico.git
+cd reporte-automatico
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.ejemplo .env        # y escribe tu conexión en DB_URL
+python reporte.py --mes 2026-11
+```
+Sin --mes, usa el último mes completo. La ayuda está en python reporte.py --help.
+
+## Programarlo
+```bash
+cp systemd/reporte-copihue.* ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now reporte-copihue.timer
+```
+Las rutas del servicio suponen que el proyecto está en ~/Proyectos/reporte-automatico.
+
+## Validación
+Los indicadores de noviembre de 2026 coinciden con el reporte hecho a mano en Excel.
+Las fechas se prueban con pytest -v.
+
+## Tecnologías
+Python, pandas, SQLAlchemy, PostgreSQL, openpyxl, logging, argparse, pytest y systemd.</code></pre>
+<p>Publícalo. <code>git status</code> va antes del commit para comprobar que <code>.env</code> y <code>salidas/</code> <strong>no</strong> aparecen en la lista; si aparecen, revisa el <code>.gitignore</code> antes de seguir.</p>
+<pre><code class="language-bash">git add .
+git status
+git commit -m "Reporte comercial mensual automático con Python y systemd"
+gh repo create reporte-automatico --public --source . --push --description "Reporte mensual en Excel generado con Python y PostgreSQL, programado con systemd"</code></pre>
+<p>Fija el repositorio en tu perfil (<a href="../inicio/git-y-github.html#nuevo">detalle en Git y GitHub</a>).</p>
+</details>
+
+<h3 id="atascos">Si algo falla</h3>
+<div class="tabla"><table>
+<thead><tr><th>Lo que ves</th><th>Qué significa y qué hacer</th></tr></thead>
+<tbody>
+<tr><td><code>ModuleNotFoundError: No module named 'dotenv'</code></td><td>El entorno virtual no está activo, o falta instalarlo: <code>pip install python-dotenv</code>. Se instala con ese nombre, pero se importa como <code>dotenv</code>.</td></tr>
+<tr><td><code>ModuleNotFoundError: No module named 'psycopg2'</code></td><td>Tu URL dice <code>postgresql+psycopg2://</code>, de un tutorial antiguo. Usa <code>postgresql+psycopg://</code>, que es el driver que instalaste.</td></tr>
+<tr><td><code>NoSuchModuleError: Can't load plugin: sqlalchemy.dialects:postgres</code></td><td>La URL debe empezar con <code>postgresql+psycopg://</code>, no con <code>postgres://</code>.</td></tr>
+<tr><td>"No se pudo conectar…" con <code>Connection refused</code></td><td>La base está apagada (<code>docker start practica-postgres</code>) o el puerto de <code>DB_URL</code> no es 5432.</td></tr>
+<tr><td>"No se pudo conectar…" con <code>password authentication failed</code></td><td>La clave de <code>DB_URL</code> en <code>.env</code> está mal.</td></tr>
+<tr><td>"No se pudo conectar…" con <code>database "…" does not exist</code></td><td>El nombre de la base al final de <code>DB_URL</code> está mal escrito: es <code>tienda</code>.</td></tr>
+<tr><td>Cambias <code>.env</code> y el script sigue usando la conexión anterior</td><td>Hay una variable <code>DB_URL</code> en tu terminal, y gana sobre <code>.env</code>. Revísala con <code>echo $DB_URL</code> y bórrala con <code>set -e DB_URL</code> (fish) o <code>unset DB_URL</code> (bash).</td></tr>
+<tr><td><code>ValueError: time data 'noviembre' does not match format '%Y-%m'</code></td><td>El mes va como año y mes con números: <code>--mes 2026-11</code>.</td></tr>
+<tr><td><code>TypeError: unsupported operand type(s) for *: 'decimal.Decimal' and 'float'</code></td><td>Un monto <code>numeric</code> llegó como <code>Decimal</code>. Conviértelo con <code>float()</code> apenas lo leas, como hace <code>consultar</code>.</td></tr>
+<tr><td><code>ZeroDivisionError: division by zero</code></td><td>Un mes sin datos para comparar (el anterior a enero de 2025, por ejemplo). Protege la división como en <code>calcular_indicadores</code>.</td></tr>
+<tr><td>Las filas rojas o el gráfico usan la columna equivocada</td><td>Cambiaste el orden de las columnas de <code>SQL_SUCURSALES</code>. Ajusta <code>min_col=5</code>, <code>fila[4]</code> y las letras de los formatos.</td></tr>
+<tr><td><code>verify</code> dice <code>is not executable</code>, o <code>status</code> muestra <code>status=203/EXEC</code></td><td>La ruta de <code>ExecStart</code> no existe. Comprueba con <code>ls ~/Proyectos/reporte-automatico/.venv/bin/python</code>; en los archivos de systemd se escribe <code>%h</code>, no <code>~</code>.</td></tr>
+<tr><td><code>Unit reporte-copihue.service not found.</code></td><td>El archivo no está en <code>~/.config/systemd/user/</code>, tiene otro nombre, o falta <code>systemctl --user daemon-reload</code> después de crearlo.</td></tr>
+<tr><td>El temporizador no aparece en <code>list-timers</code></td><td>Se activa el <code>.timer</code>, no el <code>.service</code>: <code>systemctl --user enable --now reporte-copihue.timer</code>.</td></tr>
+<tr><td>El servicio quedó <code>failed</code> y no sabes por qué</td><td><code>journalctl --user -u reporte-copihue.service -n 30</code> muestra el error completo. También queda en <code>salidas/reporte.log</code>.</td></tr>
+<tr><td><code>permission denied</code> al conectar con el socket de Docker, en el journal</td><td>Tu usuario no está en el grupo <code>docker</code>. Sigue la nota "Si Docker pide permisos" en <a href="../inicio/preparar-equipo.html#postgresql">Preparar el equipo</a>.</td></tr>
+<tr><td>El día 1 no se generó nada</td><td>Si el computador estaba apagado, <code>Persistent=true</code> lo ejecuta al encenderlo. Si no habías iniciado sesión, activa <code>loginctl enable-linger</code>.</td></tr>
+</tbody></table></div>
+<p>Si tu problema no está aquí, sigue el método de <a href="../inicio/plan.html#atascado">Cuando te atascas</a>.</p>
+
 <h2 id="calidad">Revisión antes de publicar</h2>
 <ul class="lista-check">
 <li><input type="checkbox" id="p4-c1" data-check="p4-c1"><label for="p4-c1">Noviembre da exactamente los indicadores de arriba.</label></li>
@@ -145,11 +925,108 @@ systemd-analyze calendar '*-*-01 08:00:00'           # comprobar la expresión d
 </ul>
 
 <h2 id="mas">Para subir el nivel</h2>
+<p>Las pruebas de <code>rango_del_mes</code> ya están en el <a href="#guia">paso 8 de la guía</a>. Dos mejoras más, con el código probado:</p>
+
+<details class="paso"><summary>Comparar con el mismo mes del año anterior</summary>
+<p>La base tiene 2025 y 2026, así que se puede agregar la <strong>variación interanual</strong>: la venta del mes contra la del mismo mes un año antes. Es la comparación que más se usa en comercio, porque no la distorsiona la temporada (diciembre siempre vende más que noviembre). Agrega el nombre al conjunto de porcentajes:</p>
+<pre><code class="language-python">PORCENTAJES = {"Variación contra el mes anterior", "Variación interanual", "Porcentaje online",
+               "Cumplimiento de la meta"}</code></pre>
+<p>Y reemplaza estas dos funciones completas:</p>
+<pre><code class="language-python">def consultar(motor, inicio, fin):
+    """
+    Inputs: motor (SQLAlchemy), inicio y fin (date) del mes.
+    Return: diccionario con totales del mes, del mes anterior, sucursales y productos.
+    Qué hace: corre las consultas parametrizadas (la base hace los cálculos pesados),
+              convierte los montos a números de Python y agrega el cumplimiento por sucursal.
+    """
+    inicio_anterior = (inicio - dt.timedelta(days=1)).replace(day=1)
+    hace_un_anio = {"inicio": inicio.replace(year=inicio.year - 1), "fin": fin.replace(year=fin.year - 1)}
+    with motor.connect() as conexion:
+        totales = conexion.execute(SQL_TOTALES, {"inicio": inicio, "fin": fin}).mappings().one()
+        anterior = conexion.execute(SQL_TOTALES, {"inicio": inicio_anterior, "fin": inicio}).mappings().one()
+        anio_anterior = conexion.execute(SQL_TOTALES, hace_un_anio).mappings().one()
+        sucursales = pd.read_sql(SQL_SUCURSALES, conexion, params={"inicio": inicio, "fin": fin})
+        productos = pd.read_sql(SQL_PRODUCTOS, conexion, params={"inicio": inicio, "fin": fin})
+    sucursales[["meta", "venta"]] = sucursales[["meta", "venta"]].astype(float)
+    sucursales["cumplimiento"] = sucursales["venta"] / sucursales["meta"]
+    productos["venta"] = productos["venta"].astype(float)
+    return {
+        "venta": float(totales["venta"]),
+        "pedidos": int(totales["pedidos"]),
+        "venta_online": float(totales["venta_online"]),
+        "venta_anterior": float(anterior["venta"]),
+        "venta_anio_anterior": float(anio_anterior["venta"]),
+        "sucursales": sucursales,
+        "productos": productos,
+    }</code></pre>
+<pre><code class="language-python">def calcular_indicadores(datos):
+    """
+    Inputs: datos (diccionario devuelto por consultar).
+    Return: lista de pares (nombre del indicador, valor) para la hoja Resumen.
+    Qué hace: calcula ticket, variación, porcentaje online y cumplimiento de la meta.
+    """
+    venta, pedidos = datos["venta"], datos["pedidos"]
+    meta = datos["sucursales"]["meta"].sum()
+    anterior = datos["venta_anterior"]
+    anio_anterior = datos["venta_anio_anterior"]
+    return [
+        ("Venta del mes", venta),
+        ("Variación contra el mes anterior", venta / anterior - 1 if anterior else None),
+        ("Variación interanual", venta / anio_anterior - 1 if anio_anterior else None),
+        ("Pedidos", pedidos),
+        ("Ticket promedio", venta / pedidos),
+        ("Porcentaje online", datos["venta_online"] / venta),
+        ("Meta del mes", meta),
+        ("Cumplimiento de la meta", venta / meta if meta else None),
+        ("Sucursales bajo la meta", int((datos["sucursales"]["cumplimiento"] &lt; 1).sum())),
+    ]</code></pre>
+<p><code>inicio.replace(year=inicio.year - 1)</code> es seguro porque <code>inicio</code> y <code>fin</code> siempre son día 1; con un 29 de febrero fallaría, porque ese día no existe en el año anterior. La misma consulta <code>SQL_TOTALES</code> sirve una vez más, con otras fechas. Con noviembre de 2026 debe aparecer, después de la variación mensual:</p>
+<pre class="salida"><code class="nohighlight">INFO Variación interanual               21,6%</code></pre>
+<p>Y en los meses de 2025 dice "sin dato", porque la base no tiene 2024.</p>
+</details>
+
+<details class="paso"><summary>Enviarlo por correo</summary>
+<p>Python trae todo lo necesario: <code>email</code> arma el mensaje y <code>smtplib</code> lo envía. Agrega las importaciones arriba:</p>
+<pre><code class="language-python">import smtplib
+from email.message import EmailMessage</code></pre>
+<p>Junto a las constantes, el tipo de archivo de un .xlsx (así lo reconoce el programa de correo de quien lo recibe):</p>
+<pre><code class="language-python">TIPO_XLSX = ("application", "vnd.openxmlformats-officedocument.spreadsheetml.sheet")</code></pre>
+<p>La función, antes de <code>main</code>:</p>
+<pre><code class="language-python">def enviar_por_correo(ruta):
+    """
+    Inputs: ruta (Path) del Excel generado.
+    Return: None.
+    Qué hace: arma un correo con el Excel adjunto y lo envía con los datos de .env
+              (CORREO_SERVIDOR, CORREO_USUARIO, CORREO_CLAVE y CORREO_DESTINO).
+    """
+    mensaje = EmailMessage()
+    mensaje["Subject"] = f"Reporte comercial {ruta.stem.removeprefix('reporte_')}"
+    mensaje["From"] = os.environ["CORREO_USUARIO"]
+    mensaje["To"] = os.environ["CORREO_DESTINO"]
+    mensaje.set_content("Hola:\n\nAdjunto el reporte comercial del mes, generado automáticamente.\n")
+    mensaje.add_attachment(ruta.read_bytes(), maintype=TIPO_XLSX[0], subtype=TIPO_XLSX[1], filename=ruta.name)
+    with smtplib.SMTP(os.environ["CORREO_SERVIDOR"], 587) as servidor:
+        servidor.starttls()
+        servidor.login(os.environ["CORREO_USUARIO"], os.environ["CORREO_CLAVE"])
+        servidor.send_message(mensaje)</code></pre>
+<p>Y al final de <code>main</code>, después de guardar el reporte. Con el <code>if</code>, el correo es opcional: si <code>.env</code> no tiene destinatario, el script hace lo mismo de antes.</p>
+<pre><code class="language-python">if os.environ.get("CORREO_DESTINO"):
+        enviar_por_correo(ruta)
+        logging.info("Reporte enviado a %s", os.environ["CORREO_DESTINO"])</code></pre>
+<p>Los datos de la cuenta van en <code>.env</code>, nunca en el código:</p>
+<pre><code class="language-ini">CORREO_SERVIDOR=smtp.gmail.com
+CORREO_USUARIO=tu.cuenta@gmail.com
+CORREO_CLAVE=la-contraseña-de-aplicación
+CORREO_DESTINO=a-quien-se-lo-envias@ejemplo.cl</code></pre>
 <ul>
-<li><strong>Pruebas.</strong> <code>rango_del_mes</code> es fácil de probar con pytest: diciembre debe terminar el 1 de enero del año siguiente y febrero debe funcionar en años bisiestos.</li>
-<li><strong>Enviarlo por correo</strong> con <code>smtplib</code> y una contraseña de aplicación guardada en <code>.env</code>.</li>
-<li><strong>Comparar con el mismo mes del año anterior</strong>, ahora que la base tiene los dos años.</li>
+<li><code>EmailMessage</code> arma el correo: asunto, remitente, destinatario, el texto con <code>set_content</code> y el adjunto con <code>add_attachment</code>.</li>
+<li><code>smtplib.SMTP(servidor, 587)</code> se conecta al servidor de correo; <code>starttls()</code> cifra la conexión <em>antes</em> de mandar la clave; <code>login</code> se identifica y <code>send_message</code> envía.</li>
+<li>Con una cuenta de Gmail personal, la clave no es la tuya: es una <a href="https://support.google.com/accounts/answer/185833">contraseña de aplicación</a>, que exige tener activa la verificación en dos pasos. Las cuentas de la universidad o de una empresa suelen tener esto bloqueado; en una empresa, TI te da el servidor y una cuenta para envíos automáticos.</li>
+<li>Si el login falla con <code>SMTPAuthenticationError</code> (código 535), el problema es la cuenta o la clave, no el código.</li>
 </ul>
+<p>El ejemplo oficial, con más variantes, está en la <a href="https://docs.python.org/3/library/email.examples.html">documentación de Python</a>.</p>
+</details>
+
 <p>La solución de referencia completa, que generó la salida de arriba, está en <a href="https://github.com/Gabobriel7/guia-practicas/blob/main/soluciones/proyecto-4-reporte.py"><code>soluciones/proyecto-4-reporte.py</code></a>.</p>
 
 <h2 id="entrevista">Cómo contarlo en una entrevista</h2>

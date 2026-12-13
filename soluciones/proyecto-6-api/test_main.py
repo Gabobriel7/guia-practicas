@@ -5,6 +5,7 @@ TestClient llama a la API en memoria, sin levantar un servidor.
 """
 from fastapi.testclient import TestClient
 
+import main
 from main import app
 
 cliente = TestClient(app)
@@ -71,3 +72,15 @@ def test_rango_invertido_da_400():
     """
     respuesta = cliente.get("/ventas/resumen", params={"desde": "2026-11-30", "hasta": "2026-11-01"})
     assert respuesta.status_code == 400
+
+
+def test_base_apagada_da_503(monkeypatch):
+    """
+    Inputs: monkeypatch, que pytest entrega para cambiar algo solo durante esta prueba.
+    Return: None.
+    Qué hace: apunta la API a un puerto sin base de datos y comprueba que responde 503.
+    """
+    monkeypatch.setattr(main, "DSN", "host=localhost port=5439 dbname=tienda user=postgres password=practica")
+    respuesta = cliente.get("/salud")
+    assert respuesta.status_code == 503
+    assert respuesta.json() == {"detail": "La base de datos no está disponible"}

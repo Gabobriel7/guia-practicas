@@ -665,7 +665,8 @@ def crear_excels(productos, sucursales, clientes, vendedores, pedidos, detalle, 
     col_ven = ["vendedor_id", "nombre", "sucursal_id", "cargo", "jefe_id", "fecha_ingreso"]
     tabla_excel(libro.create_sheet("Vendedores"), "Vendedores", col_ven, [[r[c] for c in col_ven] for r in vendedores], fmt)
     col_cal = list(calendario[0].keys())
-    tabla_excel(libro.create_sheet("Calendario"), "Calendario", col_cal, [[r[c] for c in col_cal] for r in calendario], fmt)
+    fmt_cal = {k: v for k, v in fmt.items() if k != "mes"}
+    tabla_excel(libro.create_sheet("Calendario"), "Calendario", col_cal, [[r[c] for c in col_cal] for r in calendario], fmt_cal)
     tabla_excel(libro.create_sheet("Metas"), "Metas", ["sucursal_id", "mes", "meta_venta"],
                 [[m["sucursal_id"], m["mes"], m["meta_venta"]] for m in metas], fmt)
     libro.save(CARPETA / "tienda_powerbi.xlsx")

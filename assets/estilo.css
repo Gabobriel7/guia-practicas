@@ -252,6 +252,13 @@ details.solucion, details.pista { margin-top: .6rem; border-top: 1px dashed var(
 details.solucion > summary, details.pista > summary { cursor: pointer; font-weight: 600; color: var(--acento); width: fit-content; }
 details[open] > summary { margin-bottom: .4rem; }
 
+/* Guía paso a paso de los proyectos: cada paso queda cerrado hasta que lo necesitas */
+details.paso { border: 1px solid var(--borde); border-radius: var(--radio); background: var(--superficie); padding: .7rem 1rem; margin: .7rem auto; }
+details.paso > summary { cursor: pointer; font-weight: 600; }
+details.paso[open] { padding-bottom: .9rem; }
+details.paso[open] > summary { color: var(--acento); margin-bottom: .6rem; }
+details.paso pre, details.paso .tabla, details.paso .resultado { margin-left: 0; margin-right: 0; }
+
 .pasos { counter-reset: paso; list-style: none; padding-left: 0; }
 .pasos > li { counter-increment: paso; position: relative; padding-left: 2.4rem; margin: .9rem 0; }
 .pasos > li::before {

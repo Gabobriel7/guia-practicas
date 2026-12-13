@@ -113,9 +113,12 @@ ORDER BY perdida DESC
 LIMIT 8;
 
 -- P9. Estacionalidad de climatización: unidades por mes de calefacción y de ventilación.
+-- Ventilación son los productos que EMPIEZAN con "Ventilador". Con '%ventilador%' también
+-- entraría el Termoventilador, que es una estufa: por eso conviene mirar antes la lista
+-- de productos con SELECT DISTINCT producto.
 SELECT extract(month FROM fecha) AS mes,
-       sum(cantidad) FILTER (WHERE producto ILIKE '%ventilador%') AS ventilacion,
-       sum(cantidad) FILTER (WHERE producto NOT ILIKE '%ventilador%') AS calefaccion
+       sum(cantidad) FILTER (WHERE producto ILIKE 'ventilador%') AS ventilacion,
+       sum(cantidad) FILTER (WHERE producto NOT ILIKE 'ventilador%') AS calefaccion
 FROM ventas_detalle
 WHERE estado = 'Entregado' AND subcategoria = 'Climatización'
 GROUP BY mes

@@ -48,7 +48,7 @@
 </ul>
 <h3>Página 2: Sucursales</h3>
 <ul>
-<li><strong>Matriz:</strong> una fila por sucursal con Venta, Meta, Cumplimiento (con formato condicional), Crecimiento %, Pedidos y Ticket promedio.</li>
+<li><strong>Matriz:</strong> una fila por sucursal con Venta, Meta, Cumplimiento (con formato condicional), Crecimiento %, Aporte al crecimiento, Pedidos y Ticket promedio.</li>
 <li><strong>Barras:</strong> cumplimiento por sucursal, ordenado de menor a mayor.</li>
 <li><strong>Tabla:</strong> los 10 productos más vendidos. Al hacer clic en una sucursal de la matriz, la tabla se filtra.</li>
 </ul>
@@ -74,18 +74,342 @@
 <p>Un buen dashboard responde preguntas sin que tengas que estar al lado explicándolo. Con este, un gerente debería poder ver en un minuto que:</p>
 <ol>
 <li>La venta crece <span data-valor="pbi_crec_comparable">14,4%</span>, pero no alcanza la meta (<span data-valor="pbi_cumpl_2026">91,6%</span> de cumplimiento).</li>
-<li>La mitad del crecimiento viene del canal online (51,6%) y casi un tercio de la tienda nueva de Puerto Montt; las tiendas que ya existían aportan poco.</li>
+<li>La mitad del crecimiento viene del canal online (<span data-valor="pbi_aporte_online">51,6%</span>) y casi un tercio de la tienda nueva de Puerto Montt (<span data-valor="pbi_aporte_pmontt">32,2%</span>); las tiendas que ya existían aportan poco.</li>
 <li>Antofagasta cae (<span data-valor="pbi_antofa_crec">-7,1%</span>) y Puerto Montt, recién abierta, está muy lejos de su meta.</li>
 <li>Electrohogar vende mucho, pero con el margen más bajo.</li>
 </ol>
 <p>Si tu dashboard no deja ver alguna de estas cuatro cosas, revisa el diseño, no los datos.</p>
 
+<h2 id="guia">Guía paso a paso</h2>
+<p>Para cuando te atasques, o si nunca has armado un informe en Power BI. Las cuatro páginas de Power BI explican la teoría; aquí está el camino concreto para este dashboard, clic por clic y con un número para comprobar cada paso. Los nombres de los botones van en español y, entre paréntesis, en inglés: Microsoft cambia la interfaz seguido, así que si un botón no calza, busca uno con un nombre parecido.</p>
+
+<details class="paso"><summary>Paso 0. Elegir dónde hacerlo</summary>
+<div class="tabla"><table>
+<thead><tr><th>Camino</th><th>Cuándo usarlo</th></tr></thead>
+<tbody>
+<tr><td><strong>A. Power BI en el navegador</strong>, con tu cuenta de la universidad (<a href="https://app.powerbi.com/">app.powerbi.com</a>)</td><td>Empieza por aquí: no instalas nada y funciona en Linux. Todos los pasos de esta guía están escritos para este camino.</td></tr>
+<tr><td><strong>B. Power BI Desktop</strong>, en un computador de la universidad o en una máquina virtual con Windows</td><td>Si en el navegador no aparece "Abrir modelo de datos", si te pide una licencia que no puedes obtener o si algo no deja guardar. Los pasos son casi iguales; las diferencias van marcadas como "En Desktop". Cómo armar la máquina virtual: <a href="../power-bi/1-empezar.html#linux">Qué se puede hacer solo con el navegador</a>.</td></tr>
+<tr><td><strong>C. Looker Studio</strong>, de Google</td><td>Solo si A y B no funcionan. No es Power BI, pero el dashboard y las conclusiones son las mismas. Está al final de esta guía, menos detallado.</td></tr>
+</tbody></table></div>
+<p>Si te pide una licencia, elige la gratuita: alcanza para trabajar en Mi área de trabajo, que es lo que necesitas para el portafolio.</p>
+</details>
+
+<details class="paso"><summary>Paso 1. Cargar los datos y revisar los tipos</summary>
+<p>Sigue los pasos de <a href="../power-bi/1-empezar.html#cargar">Cargar los datos de la tienda</a>: subes <code>tienda_powerbi.xlsx</code> a OneDrive, creas un modelo semántico desde Excel con las siete tablas y lo abres con <strong>Abrir modelo de datos</strong> (Open data model). <em>En Desktop:</em> Inicio, Obtener datos, Libro de Excel (Get data, Excel workbook), marcas las siete tablas y eliges Cargar.</p>
+<p>Antes de seguir, revisa en la vista de modelo, haciendo clic en cada columna y mirando sus propiedades (Properties):</p>
+<ul>
+<li>La tabla Ventas tiene <span data-valor="pbi_lineas">51.223</span> filas.</li>
+<li><code>Ventas[fecha]</code>, <code>Calendario[fecha]</code> y <code>Metas[mes]</code> son de tipo fecha (o fecha y hora), no texto.</li>
+<li>Los <code>_id</code>, <code>cantidad</code>, <code>anio</code> y <code>mes</code> son números enteros; <code>precio_unitario</code> y <code>descuento</code> son números (el descuento, como 0,05).</li>
+<li>En <code>anio</code>, <code>mes</code> y todos los <code>_id</code>, cambia <strong>Resumir por</strong> (Summarize by) a <strong>No resumir</strong> (Don't summarize). Si no, al ponerlos en una tabla Power BI los suma, y el año aparece como 4.051.</li>
+</ul>
+</details>
+
+<details class="paso"><summary>Paso 2. Las tres columnas calculadas</summary>
+<p>Selecciona la tabla indicada en el panel Datos, elige <strong>Nueva columna</strong> (New column), escribe la fórmula en la barra que aparece arriba y confirma con <kbd>Enter</kbd>. Las dos primeras van en <strong>Ventas</strong> y la tercera en <strong>Calendario</strong>:</p>
+<pre data-lenguaje="DAX"><code class="nohighlight">monto = Ventas[cantidad] * Ventas[precio_unitario] * (1 - Ventas[descuento])
+costo = Ventas[cantidad] * RELATED(Productos[costo_unitario])
+hasta_ultima_venta = Calendario[fecha] &lt;= MAX(Ventas[fecha])</code></pre>
+<ul>
+<li><code>monto</code> es la venta neta de cada línea: el descuento está como proporción (0,05 = 5%), por eso se multiplica por <code>1 - descuento</code>.</li>
+<li><code>costo</code> usa <code>RELATED</code> para traer el costo unitario desde Productos. Solo funciona después de crear la relación entre Ventas y Productos (paso 3). Si te da error ahora, créala después del paso 3.</li>
+<li><code>hasta_ultima_venta</code> marca con verdadero los días hasta la última venta (30 de noviembre de 2026). Es la que arregla la <a href="../power-bi/3-dax.html#comparable">trampa del periodo comparable</a>.</li>
+</ul>
+<p>Dale a <code>monto</code> y <code>costo</code> formato de número decimal o moneda. Si hiciste <code>monto</code> en Power Query (como en la página del modelo), no la repitas aquí.</p>
+</details>
+
+<details class="paso"><summary>Paso 3. Relaciones, tabla de fechas y orden de los meses</summary>
+<p>En la vista de modelo, arrastra cada columna de la izquierda sobre la de la derecha, o usa <strong>Administrar relaciones</strong> (Manage relationships), <strong>Nueva</strong>:</p>
+<div class="tabla"><table>
+<thead><tr><th>Desde (muchos)</th><th>Hacia (uno)</th></tr></thead>
+<tbody>
+<tr><td><code>Ventas[producto_id]</code></td><td><code>Productos[producto_id]</code></td></tr>
+<tr><td><code>Ventas[sucursal_id]</code></td><td><code>Sucursales[sucursal_id]</code></td></tr>
+<tr><td><code>Ventas[cliente_id]</code></td><td><code>Clientes[cliente_id]</code></td></tr>
+<tr><td><code>Ventas[vendedor_id]</code></td><td><code>Vendedores[vendedor_id]</code></td></tr>
+<tr><td><code>Ventas[fecha]</code></td><td><code>Calendario[fecha]</code></td></tr>
+<tr><td><code>Metas[sucursal_id]</code></td><td><code>Sucursales[sucursal_id]</code></td></tr>
+<tr><td><code>Metas[mes]</code></td><td><code>Calendario[fecha]</code></td></tr>
+</tbody></table></div>
+<p>Abre cada relación con doble clic y revisa: <strong>Cardinalidad</strong> (Cardinality) muchos a uno (*:1) y <strong>Dirección del filtro cruzado</strong> (Cross filter direction) única (Single). Power BI a veces crea algunas solo al cargar, por el nombre de la columna; revisa que estén las siete y que no haya otras de más.</p>
+<p>Después, dos ajustes en Calendario:</p>
+<ol>
+<li><strong>Marcar como tabla de fechas</strong> (Mark as date table): clic derecho en la tabla Calendario (o en sus tres puntos), Marcar como tabla de fechas, y eliges la columna <code>fecha</code>.</li>
+<li><strong>Ordenar los meses:</strong> selecciona la columna <code>nombre_mes</code>, busca <strong>Ordenar por columna</strong> (Sort by column) en sus propiedades o en la cinta, y elige <code>mes</code>. Si no, los gráficos ponen abril antes que enero.</li>
+</ol>
+<p><strong>Para comprobar:</strong> la vista de modelo muestra siete líneas, cada una con un 1 del lado de la dimensión y un * del lado de Ventas o Metas, como en el <a href="../power-bi/2-modelo.html#estrella">diagrama del modelo estrella</a>.</p>
+</details>
+
+<details class="paso"><summary>Paso 4. Las medidas</summary>
+<p>Para cada medida: selecciona la tabla donde va, elige <strong>Nueva medida</strong> (New measure), pega la fórmula completa (desde el nombre hasta el final) y confirma. Una medida por vez. Estas van en <strong>Ventas</strong>:</p>
+<pre data-lenguaje="DAX"><code class="nohighlight">Venta = CALCULATE(SUM(Ventas[monto]), Ventas[estado] = "Entregado")
+
+Pedidos = CALCULATE(DISTINCTCOUNT(Ventas[pedido_id]), Ventas[estado] = "Entregado")
+
+Ticket promedio = DIVIDE([Venta], [Pedidos])
+
+Costo = CALCULATE(SUM(Ventas[costo]), Ventas[estado] = "Entregado")
+
+Margen = [Venta] - [Costo]
+
+Margen % = DIVIDE([Margen], [Venta])
+
+Venta online = CALCULATE([Venta], Ventas[canal] &lt;&gt; "Tienda")
+
+% online = DIVIDE([Venta online], [Venta])
+
+Venta año anterior = CALCULATE([Venta], SAMEPERIODLASTYEAR(Calendario[fecha]))
+
+Crecimiento % =
+VAR actual = [Venta]
+VAR anterior = [Venta año anterior]
+RETURN DIVIDE(actual - anterior, anterior)
+
+Crecimiento $ = [Venta] - [Venta año anterior]
+
+Aporte al crecimiento = DIVIDE([Crecimiento $], CALCULATE([Crecimiento $], ALLSELECTED()))</code></pre>
+<p>Y estas dos en <strong>Metas</strong>:</p>
+<pre data-lenguaje="DAX"><code class="nohighlight">Meta = SUM(Metas[meta_venta])
+
+Cumplimiento =
+IF(
+    ISFILTERED(Productos) || ISFILTERED(Ventas[canal]),
+    BLANK(),
+    DIVIDE([Venta], [Meta])
+)</code></pre>
+<p>Son las mismas de la <a href="../power-bi/3-dax.html">página de DAX</a>, con tres agregados para este proyecto:</p>
+<ul>
+<li><strong>Crecimiento $</strong> y <strong>Aporte al crecimiento</strong>: cuánto del crecimiento total explica cada sucursal. <code>ALLSELECTED()</code> calcula el denominador con todo lo que el usuario eligió en las segmentaciones, pero sin el filtro de la fila; así cada sucursal se divide por el crecimiento total. Es lo que deja ver la conclusión 2.</li>
+<li><strong>Cumplimiento</strong>, en una versión que no miente. Las metas son por sucursal y mes: no tienen categoría ni canal. Con la versión simple (<code>Cumplimiento = DIVIDE([Venta], [Meta])</code>), si alguien elige "Herramientas" en la segmentación, la venta se filtra pero la meta no, y el cumplimiento cae a <span data-valor="pbi_cumpl_herr_enganoso">21,5%</span>, que no significa nada. <code>ISFILTERED</code> detecta si hay un filtro en Productos o en el canal, y en ese caso la medida queda vacía. Esta es una muy buena historia para la entrevista.</li>
+</ul>
+<p>Después dale formato a cada una: selecciónala y, en sus propiedades (o en la pestaña <strong>Herramientas de medición</strong>, Measure tools), elige el formato:</p>
+<div class="tabla"><table>
+<thead><tr><th>Formato</th><th>Medidas</th></tr></thead>
+<tbody>
+<tr><td>Moneda, 0 decimales</td><td>Venta, Ticket promedio, Costo, Margen, Venta online, Venta año anterior, Crecimiento $, Meta</td></tr>
+<tr><td>Número entero</td><td>Pedidos</td></tr>
+<tr><td>Porcentaje, 1 decimal</td><td>Margen %, % online, Crecimiento %, Aporte al crecimiento, Cumplimiento</td></tr>
+</tbody></table></div>
+<p><strong>Para comprobar:</strong> crea un informe en blanco (<a href="../power-bi/1-empezar.html#primer-informe">cómo</a>), agrega un objeto visual <strong>Tabla</strong> (Table) y arrastra a <strong>Columnas</strong> (Columns) <code>Calendario[anio]</code>, <code>Venta</code>, <code>Pedidos</code> y <code>Margen %</code>. Sin ningún filtro debe dar:</p>
+<div class="tabla"><table>
+<thead><tr><th>anio</th><th class="num">Venta</th><th class="num">Pedidos</th><th class="num">Margen %</th></tr></thead>
+<tbody>
+<tr><td>2025</td><td class="num"><span data-valor="pbi_venta_2025">$703.650.113</span></td><td class="num"><span data-valor="pbi_pedidos_2025">10.155</span></td><td class="num"><span data-valor="pbi_margen_2025">33,7%</span></td></tr>
+<tr><td>2026</td><td class="num"><span data-valor="pbi_venta_2026">$714.973.608</span></td><td class="num"><span data-valor="pbi_pedidos_2026">10.233</span></td><td class="num"><span data-valor="pbi_margen_2026">37,1%</span></td></tr>
+<tr><td>Total</td><td class="num"><span data-valor="pbi_venta_total">$1.418.623.721</span></td><td class="num"><span data-valor="pbi_pedidos_total">20.388</span></td><td class="num"><span data-valor="pbi_margen_total">35,4%</span></td></tr>
+</tbody></table></div>
+<p>Si coinciden, el modelo y las medidas básicas están bien. Esta tabla de prueba la puedes borrar después.</p>
+</details>
+
+<details class="paso"><summary>Paso 5. Los filtros que valen para todo el informe</summary>
+<ol>
+<li><strong>El periodo comparable.</strong> Abre el panel <strong>Filtros</strong> (Filters) y arrastra <code>Calendario[hasta_ultima_venta]</code> a <strong>Filtros en todas las páginas</strong> (Filters on all pages). En Filtrado básico (Basic filtering) marca solo <strong>Verdadero</strong> (True).</li>
+<li><strong>El año.</strong> Agrega una <strong>Segmentación de datos</strong> (Slicer) con <code>Calendario[anio]</code>. Si aparece como un deslizador de rango, cambia en Formato el estilo a <strong>Lista vertical</strong> o <strong>Desplegable</strong> (Vertical list, Dropdown), y en <strong>Selección</strong> (Selection) activa <strong>Selección única</strong> (Single select). Elige 2026.</li>
+</ol>
+<p>Con la selección única, el gerente puede mirar 2025 también, pero nunca los dos años sumados, que mezclaría todo. <strong>Para comprobar:</strong> en la tabla de prueba, agrega <code>Venta año anterior</code> y <code>Crecimiento %</code>; con 2026 elegido debe dar <span data-valor="pbi_venta_aa_comparable">$625.078.512</span> y <span data-valor="pbi_crec_comparable">14,4%</span>. Si el crecimiento da <span data-valor="pbi_crec_enganoso">1,6%</span>, el filtro del paso 1 no quedó aplicado.</p>
+</details>
+
+<details class="paso"><summary>Paso 6. Página 1: Resumen</summary>
+<p>Cambia el nombre de la página a "Resumen" (doble clic en la pestaña de abajo). Ordénala como en <a href="../power-bi/4-informe.html#diseno">Diseño de una página</a>: segmentaciones arriba o a la izquierda, tarjetas arriba, gráficos al medio. Para cada objeto visual, elígelo en el panel <strong>Visualizaciones</strong> (Visualizations) y arrastra cada campo a la casilla indicada:</p>
+<div class="tabla"><table>
+<thead><tr><th>Objeto visual</th><th>Campos</th></tr></thead>
+<tbody>
+<tr><td>Tres <strong>segmentaciones</strong> (Slicer), además de la de año</td><td>Campo (Field): <code>Sucursales[region]</code>; otra con <code>Ventas[canal]</code>; otra con <code>Productos[categoria]</code>.</td></tr>
+<tr><td>Cinco <strong>tarjetas</strong> (Card)</td><td>Una medida en cada una: Venta, Crecimiento %, Margen %, Cumplimiento y % online. La tarjeta nueva (Card, new) permite poner las cinco en un solo objeto visual.</td></tr>
+<tr><td><strong>Gráfico de líneas</strong> (Line chart)</td><td>Eje X (X-axis): <code>Calendario[nombre_mes]</code>. Eje Y (Y-axis): Venta y Venta año anterior.</td></tr>
+<tr><td><strong>Gráfico de barras agrupadas</strong> (Clustered bar chart)</td><td>Eje Y: <code>Productos[categoria]</code>. Eje X: Venta. Información sobre herramientas (Tooltips): Margen %.</td></tr>
+<tr><td><strong>Gráfico de columnas agrupadas y de líneas</strong> (Line and clustered column chart)</td><td>Eje X: <code>Calendario[nombre_mes]</code>. Eje Y de columna (Column y-axis): Venta. Eje Y de línea (Line y-axis): Meta.</td></tr>
+</tbody></table></div>
+<ul>
+<li>En los dos gráficos por mes, revisa que los meses vayan de enero a noviembre: en los tres puntos del objeto visual (Más opciones), <strong>Ordenar eje</strong> (Sort axis), elige <code>nombre_mes</code> y luego <strong>Orden ascendente</strong> (Sort ascending). Los gráficos de columnas se ordenan por valor si no se lo indicas.</li>
+<li>Cambia el título de cada uno (Formato, General, Título) por la pregunta que responde: "¿Vendemos más que el año pasado?", "¿Qué categorías venden más?", "¿Llegamos a la meta cada mes?".</li>
+<li>En las tarjetas puedes mostrar los pesos en millones (Unidades de visualización, Display units). Para comprobar los números, déjalas primero en Ninguno (None).</li>
+</ul>
+<p><strong>Para comprobar</strong>, con 2026 y sin otras segmentaciones: las tarjetas dan los <a href="#control">valores de control</a>. Al pasar el mouse por noviembre, el gráfico de líneas muestra <span data-valor="pbi_nov_venta">$77.363.838</span> contra <span data-valor="pbi_nov_aa">$63.646.489</span>, y la línea de la meta <span data-valor="pbi_nov_meta">$82.600.000</span>. En las barras, Herramientas va primero con <span data-valor="pbi_herr_venta_2026">$167.538.391</span>, y Electrohogar muestra un margen de <span data-valor="pbi_electro_margen_2026">22,9%</span>, el más bajo.</p>
+</details>
+
+<details class="paso"><summary>Paso 7. Página 2: Sucursales</summary>
+<p>Agrega una página con el <strong>+</strong> de abajo y llámala "Sucursales". Para que las segmentaciones de región, canal y categoría también apliquen aquí, cópialas desde la página 1 y pégalas (Power BI pregunta si quieres sincronizarlas: di que sí), o usa <strong>Ver, Sincronizar segmentaciones</strong> (View, Sync slicers). La de año también.</p>
+<div class="tabla"><table>
+<thead><tr><th>Objeto visual</th><th>Campos</th></tr></thead>
+<tbody>
+<tr><td><strong>Matriz</strong> (Matrix)</td><td>Filas (Rows): <code>Sucursales[nombre]</code>. Valores (Values): Venta, Meta, Cumplimiento, Crecimiento %, Aporte al crecimiento, Pedidos y Ticket promedio.</td></tr>
+<tr><td><strong>Gráfico de barras agrupadas</strong></td><td>Eje Y: <code>Sucursales[nombre]</code>. Eje X: Cumplimiento.</td></tr>
+<tr><td><strong>Tabla</strong> (Table)</td><td>Columnas: <code>Productos[nombre]</code>, Venta y Margen %.</td></tr>
+</tbody></table></div>
+<ul>
+<li><strong>Formato condicional del cumplimiento:</strong> en la casilla Valores de la matriz, abre el menú de Cumplimiento (la flecha o clic derecho), <strong>Formato condicional</strong> (Conditional formatting), <strong>Color de fondo</strong> (Background color). En Estilo de formato (Format style) elige <strong>Reglas</strong> (Rules) y escribe: si el valor es mayor o igual que 0 y menor que 1, rojo claro; si es mayor o igual que 1, verde claro. En los dos lados de cada regla elige <strong>Número</strong> (Number), no Porcentaje, y escribe 1, no 100: el 100% de una medida es 1, y "Porcentaje" en esa lista significa otra cosa (una posición entre el mínimo y el máximo).</li>
+<li><strong>Barras de menor a mayor:</strong> Más opciones, Ordenar eje, Cumplimiento, Orden ascendente. Así las sucursales con problemas quedan arriba. Si quieres, en el panel de análisis (Analytics) agrega una línea constante en 1, que marca la meta.</li>
+<li><strong>Solo los 10 productos más vendidos:</strong> con la tabla seleccionada, en el panel Filtros, en <strong>Filtros en este objeto visual</strong> (Filters on this visual), abre <code>nombre</code>. Tipo de filtro (Filter type): <strong>N superior</strong> (Top N); Mostrar elementos (Show items): Superior, 10; Por valor (By value): arrastra Venta; y <strong>Aplicar filtro</strong> (Apply filter).</li>
+<li><strong>La interacción:</strong> al hacer clic en una sucursal de la matriz, la tabla de productos debe mostrar solo esa sucursal. Viene así por defecto; si no pasa, selecciona la matriz, ve a <strong>Formato, Editar interacciones</strong> (Format, Edit interactions) y, sobre la tabla, elige el ícono de filtro.</li>
+</ul>
+<p><strong>Para comprobar:</strong> con 2026, la matriz debe dar esto. Lo calcula esta consulta, que puedes correr en DBeaver para comparar (lo que en SQL es NULL, en Power BI es una celda vacía; el cumplimiento y el crecimiento están multiplicados por 100):</p>
+<pre><code class="language-sql" data-ejecutar="filas=12">WITH venta AS (
+    SELECT sucursal,
+           sum(monto) FILTER (WHERE fecha &gt;= '2026-01-01')                 AS venta,
+           sum(monto) FILTER (WHERE fecha &lt; '2026-01-01')                  AS venta_aa,
+           count(DISTINCT pedido_id) FILTER (WHERE fecha &gt;= '2026-01-01') AS pedidos
+    FROM ventas_detalle
+    WHERE estado = 'Entregado'
+      AND (fecha BETWEEN '2026-01-01' AND '2026-11-30' OR fecha BETWEEN '2025-01-01' AND '2025-11-30')
+    GROUP BY sucursal
+), meta AS (
+    SELECT s.nombre AS sucursal, sum(m.meta_venta) AS meta
+    FROM metas m
+    JOIN sucursales s ON s.sucursal_id = m.sucursal_id
+    WHERE m.mes &lt;= '2026-11-01'
+    GROUP BY s.nombre
+)
+SELECT v.sucursal,
+       round(v.venta)                                      AS venta,
+       meta.meta,
+       round(100 * v.venta / meta.meta, 1)                 AS cumplimiento,
+       round(100 * (v.venta / nullif(v.venta_aa, 0) - 1), 1) AS crecimiento,
+       v.pedidos,
+       round(v.venta / v.pedidos)                          AS ticket
+FROM venta v
+JOIN meta ON meta.sucursal = v.sucursal
+ORDER BY cumplimiento;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>sucursal</th><th class=num>venta</th><th class=num>meta</th><th class=num>cumplimiento</th><th class=num>crecimiento</th><th class=num>pedidos</th><th class=num>ticket</th></tr></thead><tbody><tr><td>Copihue Puerto Montt</td><td class=num>28912423</td><td class=num>83000000</td><td class=num>34.8</td><td class=num><span class="nulo">NULL</span></td><td class=num>412</td><td class=num>70176</td></tr><tr><td>Copihue Antofagasta</td><td class=num>47085058</td><td class=num>54800000</td><td class=num>85.9</td><td class=num>-7.1</td><td class=num>654</td><td class=num>71996</td></tr><tr><td>Copihue Puente Alto</td><td class=num>66032979</td><td class=num>76800000</td><td class=num>86.0</td><td class=num>-7.1</td><td class=num>969</td><td class=num>68145</td></tr><tr><td>Copihue Santiago Centro</td><td class=num>89992567</td><td class=num>98100000</td><td class=num>91.7</td><td class=num>-1.0</td><td class=num>1334</td><td class=num>67461</td></tr><tr><td>Copihue La Serena</td><td class=num>45848758</td><td class=num>48700000</td><td class=num>94.1</td><td class=num>1.6</td><td class=num>648</td><td class=num>70754</td></tr><tr><td>Copihue Maipú</td><td class=num>74709673</td><td class=num>76700000</td><td class=num>97.4</td><td class=num>5.4</td><td class=num>1103</td><td class=num>67733</td></tr><tr><td>Copihue Concepción</td><td class=num>60810291</td><td class=num>60100000</td><td class=num>101.2</td><td class=num>9.2</td><td class=num>945</td><td class=num>64350</td></tr><tr><td>Copihue Viña del Mar</td><td class=num>73939348</td><td class=num>72800000</td><td class=num>101.6</td><td class=num>9.5</td><td class=num>1016</td><td class=num>72775</td></tr><tr><td>Copihue Online</td><td class=num>176963204</td><td class=num>163300000</td><td class=num>108.4</td><td class=num>35.6</td><td class=num>2531</td><td class=num>69918</td></tr><tr><td>Copihue Temuco</td><td class=num>50679309</td><td class=num>46100000</td><td class=num>109.9</td><td class=num>19.0</td><td class=num>621</td><td class=num>81609</td></tr></tbody></table></div><p class="pie-resultado">10 filas.</p></div><!--/resultado-->
+<p>La fila Total de la matriz es igual a las tarjetas. El top 10 de productos:</p>
+<pre><code class="language-sql" data-ejecutar="filas=12">SELECT producto,
+       round(sum(monto))                              AS venta,
+       round(100 * (1 - sum(costo) / sum(monto)), 1) AS margen
+FROM ventas_detalle
+WHERE estado = 'Entregado' AND fecha BETWEEN '2026-01-01' AND '2026-11-30'
+GROUP BY producto
+ORDER BY venta DESC
+FETCH FIRST 10 ROWS WITH TIES;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>producto</th><th class=num>venta</th><th class=num>margen</th></tr></thead><tbody><tr><td>Sierra circular 1400W</td><td class=num>44800599</td><td class=num>35.2</td></tr><tr><td>Diferencial 25A</td><td class=num>30531533</td><td class=num>41.4</td></tr><tr><td>Desmalezadora eléctrica 500W</td><td class=num>29786542</td><td class=num>41.0</td></tr><tr><td>Rotomartillo SDS 800W</td><td class=num>26022398</td><td class=num>33.5</td></tr><tr><td>Enchufe con USB</td><td class=num>21916721</td><td class=num>48.9</td></tr><tr><td>Estufa a parafina</td><td class=num>19662815</td><td class=num>24.7</td></tr><tr><td>Monomando cocina</td><td class=num>17823543</td><td class=num>40.3</td></tr><tr><td>Cable eléctrico 1,5 mm rollo 100 m</td><td class=num>15480315</td><td class=num>45.7</td></tr><tr><td>Aspiradora 1200W</td><td class=num>15410074</td><td class=num>29.2</td></tr><tr><td>Martillo carpintero 16 oz</td><td class=num>15095559</td><td class=num>35.6</td></tr></tbody></table></div><p class="pie-resultado">10 filas.</p></div><!--/resultado-->
+<p>Y el aporte al crecimiento de cada sucursal; Online y Puerto Montt suman más de 80%:</p>
+<pre><code class="language-sql" data-ejecutar="filas=12">WITH crecimiento AS (
+    SELECT sucursal,
+           sum(monto) FILTER (WHERE fecha &gt;= '2026-01-01')
+             - coalesce(sum(monto) FILTER (WHERE fecha &lt; '2026-01-01'), 0) AS crecimiento
+    FROM ventas_detalle
+    WHERE estado = 'Entregado'
+      AND (fecha BETWEEN '2026-01-01' AND '2026-11-30' OR fecha BETWEEN '2025-01-01' AND '2025-11-30')
+    GROUP BY sucursal
+)
+SELECT sucursal,
+       round(crecimiento)                                       AS crecimiento,
+       round(100 * crecimiento / sum(crecimiento) OVER (), 1) AS aporte
+FROM crecimiento
+ORDER BY aporte DESC;</code></pre>
+<!--resultado--><div class="resultado"><p class="titulo-resultado">Resultado</p><div class="tabla"><table><thead><tr><th>sucursal</th><th class=num>crecimiento</th><th class=num>aporte</th></tr></thead><tbody><tr><td>Copihue Online</td><td class=num>46413347</td><td class=num>51.6</td></tr><tr><td>Copihue Puerto Montt</td><td class=num>28912423</td><td class=num>32.2</td></tr><tr><td>Copihue Temuco</td><td class=num>8075383</td><td class=num>9.0</td></tr><tr><td>Copihue Viña del Mar</td><td class=num>6413035</td><td class=num>7.1</td></tr><tr><td>Copihue Concepción</td><td class=num>5142628</td><td class=num>5.7</td></tr><tr><td>Copihue Maipú</td><td class=num>3808552</td><td class=num>4.2</td></tr><tr><td>Copihue La Serena</td><td class=num>711628</td><td class=num>0.8</td></tr><tr><td>Copihue Santiago Centro</td><td class=num>-910518</td><td class=num>-1.0</td></tr><tr><td>Copihue Antofagasta</td><td class=num>-3602947</td><td class=num>-4.0</td></tr><tr><td>Copihue Puente Alto</td><td class=num>-5068433</td><td class=num>-5.6</td></tr></tbody></table></div><p class="pie-resultado">10 filas.</p></div><!--/resultado-->
+</details>
+
+<details class="paso"><summary>Paso 8. Revisar que cuente la historia</summary>
+<p>Vuelve a la lista de <a href="#historia">lo que el dashboard debe contar</a> y busca cada punto con los ojos de un gerente que no sabe nada de Power BI:</p>
+<ol>
+<li>Crecimiento y cumplimiento: dos tarjetas de la página 1.</li>
+<li>De dónde viene el crecimiento: la columna Aporte al crecimiento de la matriz, con Online en <span data-valor="pbi_aporte_online">51,6%</span> y Puerto Montt en <span data-valor="pbi_aporte_pmontt">32,2%</span>.</li>
+<li>Antofagasta y Puerto Montt: arriba en las barras de cumplimiento, en rojo en la matriz.</li>
+<li>Electrohogar: las barras por categoría, con el margen al pasar el mouse.</li>
+</ol>
+<p>Después prueba cada segmentación: elige una región, un canal y una categoría, y mira si todo sigue teniendo sentido (con categoría o canal, el cumplimiento debe quedar vacío). Cierra con la <a href="../power-bi/4-informe.html#revisar">revisión antes de mostrarlo</a>.</p>
+</details>
+
+<details class="paso"><summary>Camino C: el mismo dashboard en Looker Studio</summary>
+<p>Looker Studio no tiene un modelo con relaciones como Power BI, así que se parte de una tabla ya unida. Exporta las ventas entregadas y las metas desde la base, con la base encendida:</p>
+<pre><code class="language-bash">mkdir -p ~/Proyectos/dashboard-comercial-looker
+cd ~/Proyectos/guia-practicas
+docker compose exec -T db psql -U postgres -d tienda --csv -c "SELECT fecha, canal, sucursal, region, categoria, producto, pedido_id, monto, costo FROM ventas_detalle WHERE estado = 'Entregado'" &gt; ~/Proyectos/dashboard-comercial-looker/ventas_entregadas.csv
+docker compose exec -T db psql -U postgres -d tienda --csv -c "SELECT s.nombre AS sucursal, s.region, m.mes, m.meta_venta FROM metas m JOIN sucursales s ON s.sucursal_id = m.sucursal_id" &gt; ~/Proyectos/dashboard-comercial-looker/metas.csv</code></pre>
+<ol>
+<li>Entra a <a href="https://lookerstudio.google.com/">lookerstudio.google.com</a> con una cuenta de Google, crea una fuente de datos con el conector <strong>Subir archivo</strong> (File Upload) y sube <code>ventas_entregadas.csv</code>. Revisa que <code>fecha</code> quede como fecha y <code>monto</code> y <code>costo</code> como números.</li>
+<li>Crea los campos calculados (Agregar un campo, Add a field). Como el archivo ya trae solo los pedidos entregados, no hace falta filtrar el estado:
+<pre><code class="language-plaintext">Venta            SUM(monto)
+Pedidos          COUNT_DISTINCT(pedido_id)
+Ticket promedio  SUM(monto) / COUNT_DISTINCT(pedido_id)
+Margen %         (SUM(monto) - SUM(costo)) / SUM(monto)
+% online         SUM(CASE WHEN canal = "Tienda" THEN 0 ELSE monto END) / SUM(monto)</code></pre></li>
+<li>Crea un informe con esa fuente. Agrega un <strong>control de periodo</strong> (Date range control) con el rango del 1 de enero al 30 de noviembre de 2026: es el equivalente de <code>hasta_ultima_venta</code>.</li>
+<li>En las tarjetas de resultados (Scorecard), activa la comparación con el <strong>año anterior</strong> (Comparison date range, Previous year). La variación que muestra la tarjeta de Venta es el crecimiento: debe dar <span data-valor="pbi_crec_comparable">14,4%</span>.</li>
+<li>Agrega controles de región, canal y categoría, un gráfico de series temporales por mes con la comparación del año anterior, y barras por categoría y por sucursal.</li>
+<li>Para el cumplimiento, sube también <code>metas.csv</code> y combina las dos fuentes por sucursal (Combinar datos, Blend data). Es la parte más difícil en Looker Studio; si no te resulta, muestra la venta y la meta por sucursal en dos tablas.</li>
+</ol>
+<p>La ventaja de Looker Studio es que el informe se comparte con un enlace, gratis. La <a href="https://support.google.com/looker-studio">ayuda oficial</a> explica cada objeto.</p>
+</details>
+
+<h3 id="atascos">Si algo falla</h3>
+<div class="tabla"><table>
+<thead><tr><th>Lo que ves</th><th>Qué significa y qué hacer</th></tr></thead>
+<tbody>
+<tr><td>La misma barra en todas las categorías o sucursales</td><td>Falta la relación entre la tabla del eje y la de la medida (paso 3).</td></tr>
+<tr><td>No deja crear una relación, o la propone de muchos a muchos</td><td>Las dos columnas tienen tipos distintos (texto y número), o la dimensión tiene ids repetidos. Revisa el tipo de datos de ambas.</td></tr>
+<tr><td>El año aparece como 4.051, o "Suma de anio"</td><td>Power BI está sumando la columna. En sus propiedades, Resumir por: No resumir (paso 1).</td></tr>
+<tr><td>Los meses salen en orden alfabético</td><td>Falta ordenar <code>nombre_mes</code> por <code>mes</code> (paso 3), o el gráfico está ordenado por valor: Ordenar eje, <code>nombre_mes</code>, ascendente.</td></tr>
+<tr><td><code>mes</code> del Calendario aparece como una fecha de 1900</td><td>Tienes una copia antigua de los datos, que traía ese formato. Actualiza la guía con <code>git pull</code> en su carpeta y vuelve a cargar el Excel, o cambia el tipo de <code>mes</code> a número entero.</td></tr>
+<tr><td>La venta da más que los valores de control</td><td>La medida no filtra <code>estado = "Entregado"</code>, o arrastraste la columna <code>monto</code> directo en vez de la medida Venta.</td></tr>
+<tr><td>La venta da un poco distinto</td><td>Revisa la fórmula de <code>monto</code> y que <code>descuento</code> sea un número decimal (0,05), no un entero ni texto.</td></tr>
+<tr><td>El crecimiento de 2026 da 1,6%</td><td>Falta el filtro <code>hasta_ultima_venta</code> en todas las páginas (paso 5).</td></tr>
+<tr><td>Venta año anterior queda vacía</td><td>El calendario no está marcado como tabla de fechas, falta la relación <code>Ventas[fecha]</code> con <code>Calendario[fecha]</code>, o una de las dos fechas quedó como texto.</td></tr>
+<tr><td>El crecimiento de 2025 queda vacío</td><td>Es lo correcto: la base no tiene 2024.</td></tr>
+<tr><td>Un error que dice que no se puede determinar un valor único para la columna (A single value for column … cannot be determined)</td><td>En una medida usaste una columna sin agregarla: <code>SUM(Ventas[monto])</code>, no <code>Ventas[monto]</code>.</td></tr>
+<tr><td>Error de sintaxis en una fórmula copiada tal cual, en Power BI Desktop</td><td>Según la configuración regional, Desktop puede esperar punto y coma como separador. Cambia las comas por <code>;</code> o revisa la configuración regional en las opciones.</td></tr>
+<tr><td>Al elegir una categoría, el cumplimiento cae a <span data-valor="pbi_cumpl_herr_enganoso">21,5%</span> o algo parecido</td><td>Estás usando la versión simple de Cumplimiento. Las metas no tienen categoría: usa la versión con <code>ISFILTERED</code> del paso 4.</td></tr>
+<tr><td>La meta queda vacía al filtrar un día</td><td>Es lo correcto: las metas están en el primer día de cada mes, no hay meta diaria.</td></tr>
+<tr><td>El formato condicional pinta todo o nada</td><td>Escribiste 100 en vez de 1, o elegiste Porcentaje en vez de Número en la regla (paso 7).</td></tr>
+<tr><td>La tabla de productos muestra todos, no 10</td><td>El filtro N superior quedó en otro campo o no se aplicó: tiene que estar en <code>Productos[nombre]</code>, por valor de Venta, y hay que hacer clic en Aplicar filtro.</td></tr>
+<tr><td>Clic en una sucursal no filtra la tabla</td><td>Formato, Editar interacciones: la tabla debe tener elegido el ícono de filtro (paso 7).</td></tr>
+<tr><td>No aparece "Abrir modelo de datos", o está gris</td><td>La universidad puede tener desactivada la edición de modelos en el navegador. Usa el camino B (Desktop) del paso 0.</td></tr>
+<tr><td>Power Query en el navegador no abre o no guarda</td><td>Crea <code>monto</code> como columna en DAX (paso 2); no necesitas Power Query para este proyecto.</td></tr>
+</tbody></table></div>
+<p>Si tu problema no está aquí, sigue el método de <a href="../inicio/plan.html#atascado">Cuando te atascas</a>.</p>
+
 <h2 id="publicar">Publicarlo</h2>
 <ol class="pasos">
-<li>Crea el repositorio <code>dashboard-comercial-powerbi</code> con una carpeta <code>imagenes/</code>.</li>
-<li>Agrega capturas de las dos páginas, de la vista de modelo y, si puedes, un GIF de un filtro en acción.</li>
-<li>En el README: el encargo en una línea, las capturas, las cuatro conclusiones, el modelo (qué tablas y relaciones) y las medidas DAX en un bloque de código.</li>
-<li>Explica la trampa del periodo comparable y cómo la resolviste. Muestra criterio, y es poco común en un portafolio de estudiante.</li>
+<li>Crea la carpeta del proyecto:
+<pre><code class="language-bash">mkdir -p ~/Proyectos/dashboard-comercial-powerbi/imagenes
+cd ~/Proyectos/dashboard-comercial-powerbi</code></pre></li>
+<li>Toma capturas de las dos páginas y de la vista de modelo, en pantalla completa (<kbd>Imprimir pantalla</kbd> abre Spectacle en KDE), y guárdalas en <code>imagenes/</code> como <code>resumen.png</code>, <code>sucursales.png</code> y <code>modelo.png</code>. Antes de capturar, deja 2026 elegido y ninguna otra segmentación.</li>
+<li>Si puedes, graba un GIF corto de un filtro en acción: en Spectacle elige grabar una región de la pantalla, haz clic en una sucursal de la matriz durante unos 10 segundos y guarda el video. Después conviértelo (cambia la ruta por la de tu video):
+<pre><code class="language-bash">ffmpeg -i ~/Vídeos/grabacion.webm -vf "fps=10,scale=960:-1:flags=lanczos" imagenes/filtro.gif</code></pre>
+<code>fps=10</code> y el ancho de 960 píxeles dejan el GIF liviano para GitHub.</li>
+<li>Si trabajaste en Power BI Desktop, guarda también el archivo <code>.pbix</code> en la carpeta: quien lo descargue puede abrir tu modelo.</li>
+<li>Crea <code>README.md</code>. Esta estructura sirve; pega tus medidas y ajusta las conclusiones a lo que muestra tu dashboard:
+<pre><code class="language-plaintext"># Dashboard comercial en Power BI · Comercial Copihue
+
+Dashboard para el comité comercial de cada lunes: cómo va el año contra el anterior y
+contra la meta, con filtros por región, canal y categoría, y una página por sucursal.
+Datos ficticios.
+
+![Página Resumen](imagenes/resumen.png)
+![Página Sucursales](imagenes/sucursales.png)
+
+## Conclusiones (enero a noviembre de 2026)
+- La venta crece 14,4% contra el mismo periodo de 2025, pero llega al 91,6% de la meta.
+- El canal online explica el 51,6% del crecimiento y la tienda nueva de Puerto Montt el 32,2%.
+- Antofagasta cae 7,1% y Puerto Montt, recién abierta, va en 34,8% de su meta.
+- Electrohogar es la segunda categoría en venta, pero tiene el margen más bajo (22,9%).
+
+## Modelo
+Modelo estrella con dos tablas de hechos (Ventas y Metas) y cinco dimensiones
+(Productos, Sucursales, Clientes, Vendedores y Calendario): siete relaciones de
+muchos a uno, con filtro en una sola dirección.
+
+![Vista de modelo](imagenes/modelo.png)
+
+## Medidas
+```dax
+(pega aquí las medidas del paso 4)
+```
+
+## El detalle del periodo comparable
+2026 tiene ventas solo hasta noviembre. Sin cuidado, Power BI compara enero a
+noviembre de 2026 contra todo 2025, y el crecimiento sale 1,6%. Con una columna que
+marca los días hasta la última venta, usada como filtro de todo el informe, se compara
+enero a noviembre contra enero a noviembre: 14,4%.
+
+## Validación
+Cada medida coincide con el mismo cálculo hecho en SQL sobre la base PostgreSQL.</code></pre>
+Explicar la trampa del periodo comparable muestra criterio, y es poco común en un portafolio de estudiante.</li>
+<li>Publícalo y fíjalo en tu perfil (<a href="../inicio/git-y-github.html#nuevo">detalle en Git y GitHub</a>):
+<pre><code class="language-bash">git init
+git add .
+git commit -m "Dashboard comercial en Power BI con modelo estrella y medidas DAX"
+gh repo create dashboard-comercial-powerbi --public --source . --push --description "Dashboard comercial en Power BI: modelo estrella, DAX y comparación con el año anterior"</code></pre></li>
 </ol>
 
 <h2 id="calidad">Revisión antes de publicar</h2>

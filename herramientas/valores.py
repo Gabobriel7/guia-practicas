@@ -78,6 +78,7 @@ def calcular():
         "lineas_total": entero(len(v)),
     }
     valores.update(valores_excel(v26, e26, productos, metas))
+    valores.update(valores_proyecto2(e26, metas))
     valores.update(valores_sucios(productos))
     valores.update(valores_powerbi(v, e, metas))
     return valores
@@ -100,7 +101,24 @@ def valores_powerbi(v, e, metas):
     antofa26 = antofa.loc[antofa["fecha"].dt.year == 2026, "monto"].sum()
     antofa25 = antofa.loc[(antofa["fecha"].dt.year == 2025) & (antofa["fecha"].dt.month <= 11), "monto"].sum()
     margen = lambda df: (df["monto"].sum() - df["costo"].sum()) / df["monto"].sum()
+    herr26 = e26.loc[e26["categoria"] == "Herramientas", "monto"].sum()
+    nov26 = e26.loc[e26["fecha"].dt.month == 11, "monto"].sum()
+    nov25 = e25.loc[e25["fecha"].dt.month == 11, "monto"].sum()
+    crecimiento = (e26.groupby("sucursal_id")["monto"].sum()
+                   .sub(e25_comparable.groupby("sucursal_id")["monto"].sum(), fill_value=0))
     return {
+        "pbi_pedidos_2025": entero(e25["pedido_id"].nunique()),
+        "pbi_pedidos_total": entero(e["pedido_id"].nunique()),
+        "pbi_margen_total": porcentaje(margen(e)),
+        "pbi_herr_venta_2026": pesos(herr26),
+        "pbi_cumpl_herr_enganoso": porcentaje(herr26 / metas_con_ventas["meta_venta"].sum()),
+        "pbi_electro_margen_2026": porcentaje(margen(e26[e26["categoria"] == "Electrohogar"])),
+        "pbi_nov_venta": pesos(nov26),
+        "pbi_nov_aa": pesos(nov25),
+        "pbi_nov_meta": pesos(metas.loc[metas["mes"] == "2026-11-01", "meta_venta"].sum()),
+        "pbi_crec_pesos": pesos(crecimiento.sum()),
+        "pbi_aporte_online": porcentaje(crecimiento[10] / crecimiento.sum()),
+        "pbi_aporte_pmontt": porcentaje(crecimiento[9] / crecimiento.sum()),
         "pbi_venta_total": pesos(e["monto"].sum()),
         "pbi_lineas": entero(len(v)),
         "pbi_venta_2026": pesos(venta26),
@@ -120,6 +138,58 @@ def valores_powerbi(v, e, metas):
         "pbi_herramientas_pct": porcentaje(e26.loc[e26["categoria"] == "Herramientas", "monto"].sum() / venta26),
         "pbi_cancelados_lineas": entero((v["estado"] == "Cancelado").sum()),
     }
+
+
+def indicadores_mes(e26, metas, mes):
+    """
+    Inputs: líneas entregadas de 2026 (e26), metas y el número del mes (2 a 11).
+    Return: diccionario con los nueve indicadores de la hoja Resumen del Proyecto 2, ya formateados.
+    Qué hace: replica el reporte para otro mes, para comprobar que se actualiza al cambiar B1.
+    """
+    actual = e26[e26["fecha"].dt.month == mes]
+    anterior = e26[e26["fecha"].dt.month == mes - 1]
+    metas_mes = metas[(metas["mes"].dt.year == 2026) & (metas["mes"].dt.month == mes)]
+    venta, venta_anterior = actual["monto"].sum(), anterior["monto"].sum()
+    pedidos = actual["pedido_id"].nunique()
+    meta = metas_mes["meta_venta"].sum()
+    por_sucursal = actual.groupby("sucursal_id")["monto"].sum()
+    bajo_meta = sum(por_sucursal.get(s, 0) < m for s, m in metas_mes[["sucursal_id", "meta_venta"]].itertuples(index=False))
+    return {
+        "venta": pesos(venta),
+        "anterior": pesos(venta_anterior),
+        "var": porcentaje(venta / venta_anterior - 1),
+        "pedidos": entero(pedidos),
+        "ticket": pesos(venta / pedidos),
+        "online": porcentaje(actual.loc[actual["canal"] != "Tienda", "monto"].sum() / venta),
+        "meta": pesos(meta),
+        "cumpl": porcentaje(venta / meta),
+        "bajo_meta": entero(bajo_meta),
+    }
+
+
+def valores_proyecto2(e26, metas):
+    """
+    Inputs: líneas entregadas de 2026 (e26) y metas.
+    Return: diccionario con los valores de control de la guía paso a paso del Proyecto 2.
+    Qué hace: octubre completo (para probar el cambio de mes), las líneas de noviembre (para
+              detectar si se contaron líneas en vez de pedidos), el top de productos, la
+              categoría Herramientas y el cumplimiento de las sucursales extremas en noviembre.
+    """
+    valores = {f"p2_oct_{clave}": valor for clave, valor in indicadores_mes(e26, metas, 10).items()}
+    nov = e26[e26["fecha"].dt.month == 11]
+    por_producto = nov.groupby("nombre")["monto"].sum().sort_values(ascending=False)
+    por_categoria = nov.groupby("categoria")["monto"].sum()
+    metas_nov = metas[metas["mes"] == "2026-11-01"].set_index("sucursal_id")["meta_venta"]
+    cumplimiento = nov.groupby("sucursal_id")["monto"].sum().reindex(metas_nov.index, fill_value=0) / metas_nov
+    valores.update({
+        "p2_lineas_nov": entero(len(nov)),
+        "p2_nov_top1": f"{por_producto.index[0]}, con {pesos(por_producto.iloc[0])}",
+        "p2_nov_herr": pesos(por_categoria["Herramientas"]),
+        "p2_nov_herr_pct": porcentaje(por_categoria["Herramientas"] / por_categoria.sum()),
+        "p2_nov_cumpl_pmontt": porcentaje(cumplimiento[9]),
+        "p2_nov_cumpl_temuco": porcentaje(cumplimiento[7]),
+    })
+    return valores
 
 
 def valores_excel(v26, e26, productos, metas):
@@ -186,7 +256,7 @@ def valores_sucios(productos):
     spec.loader.exec_module(limpieza)
     crudo = limpieza.leer(limpieza.ENTRADA)
     sucursales = pd.read_csv(TIENDA / "sucursales.csv")
-    limpias, devoluciones, rep = limpieza.limpiar(crudo, productos, sucursales)
+    limpias, devoluciones, revisar, rep = limpieza.limpiar(crudo, productos, sucursales)
     v = cargar()
     verdad = v[(v["canal"] == "Tienda") & (v["estado"] != "Cancelado")
                & v["fecha"].between("2025-10-01", "2025-12-31")]
@@ -206,5 +276,6 @@ def valores_sucios(productos):
         "su_verdad_lineas": entero(len(verdad)),
         "su_verdad_venta": pesos(verdad["monto"].sum()),
         "su_devoluciones": entero(len(devoluciones)),
+        "su_revisar": entero(len(revisar)),
         "su_santiago": pesos(limpias.loc[limpias["sucursal"] == "Santiago", "monto"].sum()),
     }

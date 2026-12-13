@@ -151,7 +151,7 @@ def normalizar(texto):
 <p>El precio se limpia con <code>.str.replace("$", "").str.replace(".", "")</code> y <code>.astype(int)</code>. Para la cantidad usa <code>pd.to_numeric(..., errors="coerce")</code>: lo que no sea número queda como <code>NaN</code> y lo puedes contar.</p>
 
 <h3>6. Clasificar las filas problemáticas</h3>
-<p>Igual que en Excel: sin cantidad (<span data-valor="su_cantidad_vacia">88</span>), devolución con cantidad negativa (<span data-valor="su_negativas">56</span>) y cantidad mayor a 60 para revisar (<span data-valor="su_atipicas">16</span>). Cada grupo se guarda en su propio archivo; solo las filas OK siguen. Deben quedar <span data-valor="su_filas_limpias">5.362</span> filas, con una venta de <span data-valor="su_venta_limpia">$155.824.914</span>.</p>
+<p>Igual que en Excel: sin cantidad (<span data-valor="su_cantidad_vacia">88</span>), devolución con cantidad negativa (<span data-valor="su_negativas">56</span>) y cantidad mayor a 60 para revisar (<span data-valor="su_atipicas">16</span>). Las devoluciones van a <code>devoluciones.csv</code> y las otras dos a <code>apartadas.csv</code>, con una columna <code>motivo</code> que dice por qué se apartó cada fila; solo las filas OK siguen. Deben quedar <span data-valor="su_filas_limpias">5.362</span> filas, con una venta de <span data-valor="su_venta_limpia">$155.824.914</span>.</p>
 <details class="pista"><summary>Pista: una columna de estado</summary><p>Con <code>numpy.select(condiciones, etiquetas, default="OK")</code> asignas una etiqueta según la primera condición que se cumpla, como un <code>SI.CONJUNTO</code>. Después, <code>value_counts()</code> sobre esa columna te da los números del informe.</p></details>
 
 <h3>7. Validar y cuadrar</h3>
@@ -160,7 +160,435 @@ def normalizar(texto):
 assert (limpias["sucursal"] != "REVISAR").all(), "Hay sucursales sin reconocer"
 assert limpias["cantidad"].between(1, 60).all(), "Hay cantidades fuera de rango"
 assert limpias["fecha"].between("2025-10-01", "2025-12-31").all(), "Hay fechas fuera del trimestre"</code></pre>
-<p>Después, la <strong>cuadratura</strong>: compara con una fuente confiable. Consulta en PostgreSQL las líneas de venta en tienda no canceladas de ese trimestre, como en <a href="../python/2-pandas.html#sql">pandas paso a paso</a>. Deben ser <span data-valor="su_verdad_lineas">5.522</span>, que es exactamente lo que suman tus <span data-valor="su_filas_limpias">5.362</span> filas OK y las <span data-valor="su_apartadas">160</span> apartadas. Cuando un número cuadra así, puedes decir con seguridad que no perdiste ni inventaste datos.</p>
+<p>Después, la <strong>cuadratura</strong>: compara con una fuente confiable. Consulta en PostgreSQL las líneas de venta en tienda no canceladas de ese trimestre, como en <a href="../python/2-pandas.html#sql">pandas paso a paso</a>. Deben ser <span data-valor="su_verdad_lineas">5.522</span>, que es exactamente lo que suman tus <span data-valor="su_filas_limpias">5.362</span> filas OK y las <span data-valor="su_apartadas">160</span> que separaste (<span data-valor="su_devoluciones">56</span> devoluciones y <span data-valor="su_revisar">104</span> para revisar). Cuando un número cuadra así, puedes decir con seguridad que no perdiste ni inventaste datos.</p>
+
+<h2 id="guia">Guía paso a paso</h2>
+<p>Para cuando te atasques. Intenta primero con los pasos de arriba; si algo no te sale, abre solo el paso que necesitas. Al final está el script completo, probado: es el mismo de la solución de referencia, con las carpetas de tu proyecto.</p>
+
+<details class="paso"><summary>Paso 1. Crear el proyecto con sus carpetas</summary>
+<p>Copia los datos desde la carpeta de la guía, crea el entorno virtual e instala lo necesario. Si clonaste la guía en otra carpeta, cambia <code>~/Proyectos/guia-practicas</code> por tu ruta:</p>
+<pre><code class="language-bash">mkdir -p ~/Proyectos/limpieza-ventas/datos/crudos ~/Proyectos/limpieza-ventas/datos/maestros
+cd ~/Proyectos/limpieza-ventas
+cp ~/Proyectos/guia-practicas/datos/ventas_sucias.csv datos/crudos/
+cp ~/Proyectos/guia-practicas/datos/tienda/productos.csv ~/Proyectos/guia-practicas/datos/tienda/sucursales.csv datos/maestros/
+python -m venv .venv
+source .venv/bin/activate.fish
+pip install pandas sqlalchemy "psycopg[binary]" pytest
+printf 'pandas\nsqlalchemy\npsycopg[binary]\npytest\n' &gt; requirements.txt
+printf '.venv/\n__pycache__/\n.pytest_cache/\nsalidas/\n' &gt; .gitignore
+git init</code></pre>
+<p><code>requirements.txt</code> le dice a quien clone tu repositorio qué instalar (<code>pip install -r requirements.txt</code>). <code>salidas/</code> va en el <code>.gitignore</code> porque el script la regenera: no se suben archivos que cualquiera puede volver a producir. El archivo crudo no se toca nunca; todo lo que escribe el script va a <code>salidas/</code>.</p>
+<p>Abre la carpeta en VS Code con <code>code .</code> y elige el Python de <code>.venv</code> como intérprete (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>, "Python: Select Interpreter").</p>
+</details>
+
+<details class="paso"><summary>Paso 2. Leer y convertir: una función por problema</summary>
+<p>Crea <code>limpiar.py</code> con las constantes arriba: las rutas y las reglas del negocio (como la cantidad máxima) quedan en un solo lugar y con nombre, en vez de repetidas en el código.</p>
+<pre><code class="language-python">"""
+Limpieza de la exportación de ventas en tienda del cuarto trimestre de 2025 (datos ficticios).
+
+Uso, desde la carpeta del proyecto y con el entorno virtual activo:
+    python limpiar.py
+Lee datos/crudos/ventas_sucias.csv, escribe en salidas/ las filas limpias, las devoluciones
+y las filas apartadas para revisar, muestra el informe de calidad y cuadra con PostgreSQL.
+"""
+import os
+import unicodedata
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from sqlalchemy import create_engine, text
+from sqlalchemy.exc import OperationalError
+
+CARPETA = Path(__file__).resolve().parent
+ENTRADA = CARPETA / "datos" / "crudos" / "ventas_sucias.csv"
+PRODUCTOS = CARPETA / "datos" / "maestros" / "productos.csv"
+SUCURSALES = CARPETA / "datos" / "maestros" / "sucursales.csv"
+SALIDA = CARPETA / "salidas"
+CANTIDAD_MAXIMA = 60
+URL_BASE = os.environ.get("DB_URL", "postgresql+psycopg://postgres:practica@localhost:5432/tienda")
+SQL_VERDAD = text("""
+    SELECT count(*)
+    FROM ventas_detalle
+    WHERE canal = 'Tienda' AND estado &lt;&gt; 'Cancelado'
+      AND fecha BETWEEN '2025-10-01' AND '2025-12-31'
+""")</code></pre>
+<p><code>Path(__file__).resolve().parent</code> es la carpeta donde está el script, así funciona aunque lo ejecutes desde otra carpeta. La URL de la base se lee de la variable de entorno <code>DB_URL</code> si existe, y si no, usa la de práctica.</p>
+<p>Después, las funciones de conversión de los pasos 1, 3, 4 y 5 de arriba. <code>leer</code> además cambia los nombres de las columnas por nombres simples: <code>N° Pedido</code>, con símbolo y espacio, es incómodo de escribir en cada línea.</p>
+<pre><code class="language-python">def leer(ruta):
+    """
+    Inputs: ruta (Path) del CSV exportado.
+    Return: DataFrame con todo como texto y columnas con nombres simples.
+    Qué hace: lee el archivo como lo deja Excel en Chile (punto y coma, UTF-8 con BOM)
+              sin dejar que pandas adivine tipos, para no perder información al leer.
+    """
+    datos = pd.read_csv(ruta, sep=";", encoding="utf-8-sig", dtype=str, keep_default_na=False)
+    datos.columns = ["fecha", "pedido_id", "sucursal", "producto", "categoria", "cantidad",
+                     "precio_unitario", "descuento", "vendedor"]
+    return datos</code></pre>
+<p>Agrega también <code>normalizar</code>, <code>convertir_fechas</code> y <code>convertir_descuento</code>, que están más arriba en esta página. <strong>Prueba cada función apenas la escribes</strong>, desde la terminal y en la carpeta del proyecto:</p>
+<pre><code class="language-plaintext">$ python
+&gt;&gt;&gt; from limpiar import convertir_descuento, normalizar
+&gt;&gt;&gt; convertir_descuento("10%")
+0.1
+&gt;&gt;&gt; normalizar("  VIÑA DEL MAR")
+'vina del mar'
+&gt;&gt;&gt; exit()</code></pre>
+<p>Si una función da lo esperado con un ejemplo, ya sabes que el problema no está ahí cuando algo falle después.</p>
+</details>
+
+<details class="paso"><summary>Paso 3. La función que limpia, bloque por bloque</summary>
+<pre><code class="language-python">def limpiar(datos, productos, sucursales):
+    """
+    Inputs: datos (DataFrame de leer), productos y sucursales (DataFrames de los maestros).
+    Return: (limpias, devoluciones, apartadas, reporte); reporte es un diccionario con los conteos.
+    Qué hace: aplica las reglas de limpieza en orden, clasifica cada fila con un motivo
+              y cuenta cada problema, porque el informe de calidad es parte del entregable.
+    """
+    reporte = {"filas_leidas": len(datos)}
+    reporte["duplicadas"] = int(datos.duplicated().sum())
+    datos = datos.drop_duplicates().copy()
+
+    datos["fecha"] = convertir_fechas(datos["fecha"])
+    reporte["fechas_invalidas"] = int(datos["fecha"].isna().sum())
+
+    canonicas = {normalizar(c): c for c in sucursales["ciudad"]}
+    datos["sucursal"] = datos["sucursal"].map(lambda s: canonicas.get(normalizar(s), "REVISAR"))
+    reporte["sucursales_sin_reconocer"] = int((datos["sucursal"] == "REVISAR").sum())
+
+    datos["producto"] = datos["producto"].str.split().str.join(" ")
+    categoria_por_nombre = dict(zip(productos["nombre"], productos["categoria"]))
+    vacias = datos["categoria"] == ""
+    reporte["categorias_completadas"] = int(vacias.sum())
+    datos.loc[vacias, "categoria"] = datos.loc[vacias, "producto"].map(categoria_por_nombre)
+
+    datos["precio_unitario"] = datos["precio_unitario"].str.replace("$", "").str.replace(".", "").astype(int)
+    datos["descuento"] = datos["descuento"].map(convertir_descuento)
+    datos["vendedor"] = datos["vendedor"].replace("", "Sin registro")
+    datos["pedido_id"] = datos["pedido_id"].astype(int)
+    datos["cantidad"] = pd.to_numeric(datos["cantidad"], errors="coerce")
+
+    condiciones = [
+        datos["cantidad"].isna(),
+        datos["cantidad"] &lt; 0,
+        ~datos["cantidad"].between(1, CANTIDAD_MAXIMA),
+    ]
+    datos["motivo"] = np.select(condiciones, ["sin cantidad", "devolución", "cantidad atípica"], default="OK")
+    conteo = datos["motivo"].value_counts()
+    reporte["cantidad_vacia"] = int(conteo.get("sin cantidad", 0))
+    reporte["cantidad_negativa"] = int(conteo.get("devolución", 0))
+    reporte["cantidad_atipica"] = int(conteo.get("cantidad atípica", 0))
+
+    devoluciones = datos[datos["motivo"] == "devolución"].drop(columns="motivo")
+    devoluciones["cantidad"] = devoluciones["cantidad"].abs().astype(int)
+    apartadas = datos[datos["motivo"].isin(["sin cantidad", "cantidad atípica"])].copy()
+    limpias = datos[datos["motivo"] == "OK"].drop(columns="motivo")
+    limpias["cantidad"] = limpias["cantidad"].astype(int)
+    limpias["monto"] = limpias["cantidad"] * limpias["precio_unitario"] * (1 - limpias["descuento"])
+    reporte["filas_limpias"] = len(limpias)
+    reporte["venta_limpia"] = round(limpias["monto"].sum())
+    return limpias, devoluciones, apartadas, reporte</code></pre>
+<ul>
+<li><strong>Duplicados primero</strong>, para que todos los conteos siguientes sean sobre filas únicas. <code>.copy()</code> deja una tabla independiente que se puede modificar sin avisos.</li>
+<li><strong>Sucursales:</strong> el diccionario <code>canonicas</code> tiene como clave la forma normalizada ("vina del mar") y como valor el nombre oficial ("Viña del Mar"). <code>.map</code> aplica a cada valor una función: <code>lambda s: ...</code> es una función de una línea, y <code>canonicas.get(clave, "REVISAR")</code> devuelve "REVISAR" si la clave no existe, en vez de fallar.</li>
+<li><strong>Categorías vacías:</strong> <code>vacias</code> es una serie de verdadero o falso, y <code>datos.loc[vacias, "categoria"] = ...</code> cambia solo esas filas y esa columna, en una sola operación.</li>
+<li><strong>La columna <code>motivo</code>:</strong> <code>np.select</code> revisa las condiciones en orden y pone la etiqueta de la primera que se cumple, como un <code>SI.CONJUNTO</code>. El orden importa: una cantidad vacía también cumple la tercera condición, pero ya quedó marcada por la primera. Con <code>value_counts()</code> salen los números del informe.</li>
+<li><strong>Los tres grupos:</strong> las devoluciones se guardan con la cantidad en positivo, las filas para revisar conservan su <code>motivo</code>, y solo las OK reciben la columna <code>monto</code>.</li>
+</ul>
+<p>Es la versión de la pista del paso 6. La alternativa sin <code>np.select</code> es filtrar con condiciones sueltas (<code>datos[datos["cantidad"] &lt; 0]</code>, etc.): también funciona, pero con muchas reglas es más fácil equivocarse y contar una fila en dos grupos.</p>
+</details>
+
+<details class="paso"><summary>Paso 4. Validar antes de guardar</summary>
+<pre><code class="language-python">def validar(limpias):
+    """
+    Inputs: limpias (DataFrame con las filas que siguen).
+    Return: None; si algo que debería ser cierto no lo es, se detiene con un AssertionError.
+    Qué hace: comprueba que la limpieza dejó lo que promete antes de guardar nada.
+    """
+    assert limpias["fecha"].notna().all(), "Quedaron fechas sin convertir"
+    assert (limpias["sucursal"] != "REVISAR").all(), "Hay sucursales sin reconocer"
+    assert limpias["categoria"].notna().all(), "Hay categorías sin completar"
+    assert limpias["cantidad"].between(1, CANTIDAD_MAXIMA).all(), "Hay cantidades fuera de rango"
+    assert limpias["fecha"].between("2025-10-01", "2025-12-31").all(), "Hay fechas fuera del trimestre"</code></pre>
+<p>Si una condición no se cumple, el programa se detiene con <code>AssertionError</code> y el mensaje que escribiste. Es preferible a guardar un archivo malo sin darse cuenta. Si salta "Hay sucursales sin reconocer", mira cuáles son guardando los valores originales antes del <code>map</code>:</p>
+<pre><code class="language-python">originales = datos["sucursal"].copy()
+datos["sucursal"] = datos["sucursal"].map(lambda s: canonicas.get(normalizar(s), "REVISAR"))
+print(originales[datos["sucursal"] == "REVISAR"].unique())</code></pre>
+<p>Casi siempre es una variante que tu normalización no cubre, o un diccionario armado con claves sin normalizar.</p>
+</details>
+
+<details class="paso"><summary>Paso 5. Cuadrar contra la base de datos</summary>
+<p>La consulta cuenta lo que debería haber en el archivo: líneas de venta en tienda, no canceladas, del cuarto trimestre. Está en las constantes del paso 2 (<code>SQL_VERDAD</code>), y la función que la ejecuta es corta:</p>
+<pre><code class="language-python">def contar_en_la_base():
+    """
+    Inputs: ninguno (usa URL_BASE).
+    Return: cantidad de líneas de venta en tienda, no canceladas, del cuarto trimestre de 2025.
+    Qué hace: consulta la fuente confiable contra la que se cuadra el archivo.
+    """
+    with create_engine(URL_BASE).connect() as conexion:
+        return conexion.execute(SQL_VERDAD).scalar_one()</code></pre>
+<p>Las devoluciones están en la base como pedidos con estado Devuelto, y las filas sin cantidad o con cantidades imposibles son ventas reales mal registradas. Por eso la comparación es contra todas las filas: limpias más separadas. Si la base está apagada, SQLAlchemy lanza <code>OperationalError</code>; <code>main</code> lo captura y avisa en vez de caerse. Enciende la base con <code>docker compose up -d</code> desde la carpeta de la guía.</p>
+</details>
+
+<details class="paso"><summary>Paso 6. Juntarlo todo en main y ejecutarlo</summary>
+<pre><code class="language-python">def main():
+    """
+    Inputs: ninguno.
+    Return: None.
+    Qué hace: lee, limpia, valida, guarda los tres archivos, muestra el informe y cuadra.
+    """
+    productos = pd.read_csv(PRODUCTOS)
+    sucursales = pd.read_csv(SUCURSALES)
+    limpias, devoluciones, apartadas, reporte = limpiar(leer(ENTRADA), productos, sucursales)
+    validar(limpias)
+    SALIDA.mkdir(exist_ok=True)
+    limpias.to_csv(SALIDA / "ventas_limpias.csv", index=False)
+    devoluciones.to_csv(SALIDA / "devoluciones.csv", index=False)
+    apartadas.to_csv(SALIDA / "apartadas.csv", index=False)
+    for clave, valor in reporte.items():
+        print(f"{clave:28} {valor:&gt;12,}".replace(",", "."))
+
+    separadas = len(devoluciones) + len(apartadas)
+    try:
+        en_la_base = contar_en_la_base()
+    except OperationalError:
+        print("\nNo se pudo conectar a PostgreSQL; enciende la base para cuadrar (docker compose up -d).")
+        return
+    resultado = "cuadra" if len(limpias) + separadas == en_la_base else "NO CUADRA"
+    print(f"\nCuadratura: {len(limpias)} limpias + {separadas} separadas = {len(limpias) + separadas}."
+          f" La base tiene {en_la_base}: {resultado}.")</code></pre>
+<p>Al final del archivo, <code>if __name__ == "__main__": main()</code> hace que <code>main</code> corra solo cuando ejecutas el archivo, y no cuando otro archivo lo importa (como las pruebas de más abajo). Ejecútalo:</p>
+<pre><code class="language-bash">python limpiar.py</code></pre>
+<p>Debe mostrar exactamente esto:</p>
+<pre class="salida"><code class="nohighlight">filas_leidas                        5.605
+duplicadas                             83
+fechas_invalidas                        0
+sucursales_sin_reconocer                0
+categorias_completadas                450
+cantidad_vacia                         88
+cantidad_negativa                      56
+cantidad_atipica                       16
+filas_limpias                       5.362
+venta_limpia                  155.824.914
+
+Cuadratura: 5362 limpias + 160 separadas = 5522. La base tiene 5522: cuadra.</code></pre>
+<p>Y en <code>salidas/</code> deben quedar tres archivos: <code>ventas_limpias.csv</code> (5.362 filas), <code>devoluciones.csv</code> (56) y <code>apartadas.csv</code> (104, con su motivo).</p>
+</details>
+
+<details class="paso"><summary>El script completo</summary>
+<p>Por si quieres comparar el tuyo entero, o partir de una versión que funciona.</p>
+<pre><code class="language-python">"""
+Limpieza de la exportación de ventas en tienda del cuarto trimestre de 2025 (datos ficticios).
+
+Uso, desde la carpeta del proyecto y con el entorno virtual activo:
+    python limpiar.py
+Lee datos/crudos/ventas_sucias.csv, escribe en salidas/ las filas limpias, las devoluciones
+y las filas apartadas para revisar, muestra el informe de calidad y cuadra con PostgreSQL.
+"""
+import os
+import unicodedata
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from sqlalchemy import create_engine, text
+from sqlalchemy.exc import OperationalError
+
+CARPETA = Path(__file__).resolve().parent
+ENTRADA = CARPETA / "datos" / "crudos" / "ventas_sucias.csv"
+PRODUCTOS = CARPETA / "datos" / "maestros" / "productos.csv"
+SUCURSALES = CARPETA / "datos" / "maestros" / "sucursales.csv"
+SALIDA = CARPETA / "salidas"
+CANTIDAD_MAXIMA = 60
+URL_BASE = os.environ.get("DB_URL", "postgresql+psycopg://postgres:practica@localhost:5432/tienda")
+SQL_VERDAD = text("""
+    SELECT count(*)
+    FROM ventas_detalle
+    WHERE canal = 'Tienda' AND estado &lt;&gt; 'Cancelado'
+      AND fecha BETWEEN '2025-10-01' AND '2025-12-31'
+""")
+
+
+def normalizar(texto):
+    """
+    Inputs: texto (str).
+    Return: el texto en minúsculas, sin tildes y sin espacios de más.
+    Qué hace: deja comparables "  VIÑA DEL MAR", "Vina del Mar" y "viña del mar".
+    """
+    sin_tildes = "".join(c for c in unicodedata.normalize("NFD", texto) if unicodedata.category(c) != "Mn")
+    return " ".join(sin_tildes.lower().split())
+
+
+def leer(ruta):
+    """
+    Inputs: ruta (Path) del CSV exportado.
+    Return: DataFrame con todo como texto y columnas con nombres simples.
+    Qué hace: lee el archivo como lo deja Excel en Chile (punto y coma, UTF-8 con BOM)
+              sin dejar que pandas adivine tipos, para no perder información al leer.
+    """
+    datos = pd.read_csv(ruta, sep=";", encoding="utf-8-sig", dtype=str, keep_default_na=False)
+    datos.columns = ["fecha", "pedido_id", "sucursal", "producto", "categoria", "cantidad",
+                     "precio_unitario", "descuento", "vendedor"]
+    return datos
+
+
+def convertir_fechas(columna):
+    """
+    Inputs: columna (Series de texto) con fechas en tres formatos.
+    Return: Series de fechas; NaT donde ningún formato funcionó.
+    Qué hace: prueba cada formato por separado y se queda con el primero que funciona.
+    """
+    iso = pd.to_datetime(columna, format="%Y-%m-%d", errors="coerce")
+    barras = pd.to_datetime(columna, format="%d/%m/%Y", errors="coerce")
+    guiones = pd.to_datetime(columna, format="%d-%m-%Y", errors="coerce")
+    return iso.fillna(barras).fillna(guiones)
+
+
+def convertir_descuento(texto):
+    """
+    Inputs: texto (str) como "10%", "0,1", "0.1" o vacío.
+    Return: el descuento como proporción (0.1).
+    Qué hace: entiende los cuatro formatos que aparecen en la exportación.
+    """
+    texto = texto.strip()
+    if texto == "":
+        return 0.0
+    if texto.endswith("%"):
+        return float(texto[:-1]) / 100
+    return float(texto.replace(",", "."))
+
+
+def limpiar(datos, productos, sucursales):
+    """
+    Inputs: datos (DataFrame de leer), productos y sucursales (DataFrames de los maestros).
+    Return: (limpias, devoluciones, apartadas, reporte); reporte es un diccionario con los conteos.
+    Qué hace: aplica las reglas de limpieza en orden, clasifica cada fila con un motivo
+              y cuenta cada problema, porque el informe de calidad es parte del entregable.
+    """
+    reporte = {"filas_leidas": len(datos)}
+    reporte["duplicadas"] = int(datos.duplicated().sum())
+    datos = datos.drop_duplicates().copy()
+
+    datos["fecha"] = convertir_fechas(datos["fecha"])
+    reporte["fechas_invalidas"] = int(datos["fecha"].isna().sum())
+
+    canonicas = {normalizar(c): c for c in sucursales["ciudad"]}
+    datos["sucursal"] = datos["sucursal"].map(lambda s: canonicas.get(normalizar(s), "REVISAR"))
+    reporte["sucursales_sin_reconocer"] = int((datos["sucursal"] == "REVISAR").sum())
+
+    datos["producto"] = datos["producto"].str.split().str.join(" ")
+    categoria_por_nombre = dict(zip(productos["nombre"], productos["categoria"]))
+    vacias = datos["categoria"] == ""
+    reporte["categorias_completadas"] = int(vacias.sum())
+    datos.loc[vacias, "categoria"] = datos.loc[vacias, "producto"].map(categoria_por_nombre)
+
+    datos["precio_unitario"] = datos["precio_unitario"].str.replace("$", "").str.replace(".", "").astype(int)
+    datos["descuento"] = datos["descuento"].map(convertir_descuento)
+    datos["vendedor"] = datos["vendedor"].replace("", "Sin registro")
+    datos["pedido_id"] = datos["pedido_id"].astype(int)
+    datos["cantidad"] = pd.to_numeric(datos["cantidad"], errors="coerce")
+
+    condiciones = [
+        datos["cantidad"].isna(),
+        datos["cantidad"] &lt; 0,
+        ~datos["cantidad"].between(1, CANTIDAD_MAXIMA),
+    ]
+    datos["motivo"] = np.select(condiciones, ["sin cantidad", "devolución", "cantidad atípica"], default="OK")
+    conteo = datos["motivo"].value_counts()
+    reporte["cantidad_vacia"] = int(conteo.get("sin cantidad", 0))
+    reporte["cantidad_negativa"] = int(conteo.get("devolución", 0))
+    reporte["cantidad_atipica"] = int(conteo.get("cantidad atípica", 0))
+
+    devoluciones = datos[datos["motivo"] == "devolución"].drop(columns="motivo")
+    devoluciones["cantidad"] = devoluciones["cantidad"].abs().astype(int)
+    apartadas = datos[datos["motivo"].isin(["sin cantidad", "cantidad atípica"])].copy()
+    limpias = datos[datos["motivo"] == "OK"].drop(columns="motivo")
+    limpias["cantidad"] = limpias["cantidad"].astype(int)
+    limpias["monto"] = limpias["cantidad"] * limpias["precio_unitario"] * (1 - limpias["descuento"])
+    reporte["filas_limpias"] = len(limpias)
+    reporte["venta_limpia"] = round(limpias["monto"].sum())
+    return limpias, devoluciones, apartadas, reporte
+
+
+def validar(limpias):
+    """
+    Inputs: limpias (DataFrame con las filas que siguen).
+    Return: None; si algo que debería ser cierto no lo es, se detiene con un AssertionError.
+    Qué hace: comprueba que la limpieza dejó lo que promete antes de guardar nada.
+    """
+    assert limpias["fecha"].notna().all(), "Quedaron fechas sin convertir"
+    assert (limpias["sucursal"] != "REVISAR").all(), "Hay sucursales sin reconocer"
+    assert limpias["categoria"].notna().all(), "Hay categorías sin completar"
+    assert limpias["cantidad"].between(1, CANTIDAD_MAXIMA).all(), "Hay cantidades fuera de rango"
+    assert limpias["fecha"].between("2025-10-01", "2025-12-31").all(), "Hay fechas fuera del trimestre"
+
+
+def contar_en_la_base():
+    """
+    Inputs: ninguno (usa URL_BASE).
+    Return: cantidad de líneas de venta en tienda, no canceladas, del cuarto trimestre de 2025.
+    Qué hace: consulta la fuente confiable contra la que se cuadra el archivo.
+    """
+    with create_engine(URL_BASE).connect() as conexion:
+        return conexion.execute(SQL_VERDAD).scalar_one()
+
+
+def main():
+    """
+    Inputs: ninguno.
+    Return: None.
+    Qué hace: lee, limpia, valida, guarda los tres archivos, muestra el informe y cuadra.
+    """
+    productos = pd.read_csv(PRODUCTOS)
+    sucursales = pd.read_csv(SUCURSALES)
+    limpias, devoluciones, apartadas, reporte = limpiar(leer(ENTRADA), productos, sucursales)
+    validar(limpias)
+    SALIDA.mkdir(exist_ok=True)
+    limpias.to_csv(SALIDA / "ventas_limpias.csv", index=False)
+    devoluciones.to_csv(SALIDA / "devoluciones.csv", index=False)
+    apartadas.to_csv(SALIDA / "apartadas.csv", index=False)
+    for clave, valor in reporte.items():
+        print(f"{clave:28} {valor:&gt;12,}".replace(",", "."))
+
+    separadas = len(devoluciones) + len(apartadas)
+    try:
+        en_la_base = contar_en_la_base()
+    except OperationalError:
+        print("\nNo se pudo conectar a PostgreSQL; enciende la base para cuadrar (docker compose up -d).")
+        return
+    resultado = "cuadra" if len(limpias) + separadas == en_la_base else "NO CUADRA"
+    print(f"\nCuadratura: {len(limpias)} limpias + {separadas} separadas = {len(limpias) + separadas}."
+          f" La base tiene {en_la_base}: {resultado}.")
+
+
+if __name__ == "__main__":
+    main()</code></pre>
+</details>
+
+<details class="paso"><summary>Paso 7. Escribir el informe y publicar</summary>
+<p>Con los números de la salida, completa el README con la estructura de la sección siguiente. Después:</p>
+<pre><code class="language-bash">git add .
+git commit -m "Limpieza de ventas del cuarto trimestre con informe de calidad"
+gh repo create limpieza-ventas-pandas --public --source . --push --description "Limpieza y validación de datos de ventas con pandas"</code></pre>
+<p>Fija el repositorio en tu perfil (<a href="../inicio/git-y-github.html#nuevo">detalle en Git y GitHub</a>).</p>
+</details>
+
+<h3 id="atascos">Si algo falla</h3>
+<div class="tabla"><table>
+<thead><tr><th>Lo que ves</th><th>Qué significa y qué hacer</th></tr></thead>
+<tbody>
+<tr><td><code>ParserError: Error tokenizing data. C error: Expected 2 fields in line 55, saw 3</code></td><td>Falta <code>sep=";"</code>: pandas separó por comas y los nombres con "2,5 mm" quedaron partidos.</td></tr>
+<tr><td><code>ModuleNotFoundError: No module named 'pandas'</code></td><td>El entorno virtual no está activo (<code>source .venv/bin/activate.fish</code>), o VS Code está usando otro Python.</td></tr>
+<tr><td><code>ValueError: invalid literal for int() with base 10: ''</code></td><td>Intentaste convertir a entero una columna con celdas vacías. Usa <code>pd.to_numeric(..., errors="coerce")</code> y cuenta los vacíos.</td></tr>
+<tr><td><code>AttributeError: Can only use .str accessor with string values, not integer</code></td><td>La columna no es texto porque pandas adivinó el tipo al leer. Lee con <code>dtype=str</code>.</td></tr>
+<tr><td><code>ChainedAssignmentError: A value is being set on a copy of a DataFrame...</code>, y el cambio no se aplica</td><td>Escribiste algo como <code>datos[filtro]["columna"] = valor</code>, que modifica una copia. Hazlo en una sola operación: <code>datos.loc[filtro, "columna"] = valor</code>.</td></tr>
+<tr><td><code>AssertionError: Hay sucursales sin reconocer</code></td><td>La validación funcionó. Mira cuáles son con el truco del paso 4.</td></tr>
+<tr><td><code>KeyError: 'categoria'</code></td><td>Un nombre de columna que no existe. Revisa con <code>print(datos.columns.tolist())</code>; ¿cambiaste los nombres en <code>leer</code>?</td></tr>
+<tr><td><code>NoSuchModuleError: Can't load plugin: sqlalchemy.dialects:postgres</code></td><td>La URL debe empezar con <code>postgresql+psycopg://</code>, no con <code>postgres://</code>.</td></tr>
+<tr><td>"No se pudo conectar a PostgreSQL"</td><td>La base está apagada: <code>docker compose up -d</code> en la carpeta de la guía.</td></tr>
+<tr><td>La cuadratura dice NO CUADRA</td><td>Compara grupo por grupo con los números de control. Lo típico: quitaste duplicados después de separar los grupos, o la consulta no excluye los cancelados.</td></tr>
+</tbody></table></div>
+<p>Si tu problema no está aquí, sigue el método de <a href="../inicio/plan.html#atascado">Cuando te atascas</a>.</p>
 
 <h2 id="informe">El informe de calidad en el README</h2>
 <pre><code class="language-plaintext"># Limpieza de ventas del cuarto trimestre de 2025
@@ -197,11 +625,75 @@ reporta la calidad de los datos. Se ejecuta con: python limpiar.py
 </ul>
 
 <h2 id="mas">Para subir el nivel</h2>
-<ul>
-<li><strong>Pruebas automáticas.</strong> Las pruebas aparecen en el 21% de los avisos de desarrollo. Instala <code>pytest</code>, crea <code>test_limpiar.py</code> con funciones como <code>def test_descuento_porcentaje(): assert convertir_descuento("10%") == 0.1</code> y córrelas con <code>pytest</code>. Prueba cada formato raro que encontraste.</li>
-<li><strong>Parámetros.</strong> Que el archivo de entrada se pase al ejecutar: <code>python limpiar.py datos/crudos/otro.csv</code>, con <code>sys.argv</code> o <code>argparse</code>.</li>
-<li><strong>Cargar el resultado a PostgreSQL</strong> con <code>limpias.to_sql("ventas_t4_2025", motor, schema="practica")</code>.</li>
-</ul>
+<p>Son opcionales: el proyecto está terminado sin ellos. Si quieres hacerlos, aquí va cómo.</p>
+<details class="paso"><summary>Pruebas automáticas con pytest</summary>
+<p>Las pruebas aparecen en el 21% de los avisos de desarrollo, y en una entrevista dicen mucho. Crea <code>test_limpiar.py</code> junto a <code>limpiar.py</code>:</p>
+<pre><code class="language-python">"""
+Pruebas de las funciones de limpieza. Uso, desde la carpeta del proyecto: pytest -v
+"""
+import pandas as pd
+
+from limpiar import convertir_descuento, convertir_fechas, normalizar
+
+
+def test_descuento_en_sus_cuatro_formatos():
+    """
+    Inputs: ninguno.
+    Return: None (falla si algo no se cumple).
+    Qué hace: los cuatro formatos de la exportación deben dar la misma proporción.
+    """
+    assert convertir_descuento("10%") == 0.1
+    assert convertir_descuento("0,1") == 0.1
+    assert convertir_descuento("0.1") == 0.1
+    assert convertir_descuento("") == 0.0
+
+
+def test_fechas_en_tres_formatos():
+    """
+    Inputs: ninguno.
+    Return: None.
+    Qué hace: el 1 de octubre escrito de tres formas debe convertirse en la misma fecha.
+    """
+    fechas = convertir_fechas(pd.Series(["2025-10-01", "01/10/2025", "1-10-2025"]))
+    assert (fechas == pd.Timestamp("2025-10-01")).all()
+
+
+def test_normalizar_sucursal():
+    """
+    Inputs: ninguno.
+    Return: None.
+    Qué hace: mayúsculas, tildes y espacios de más no deben importar.
+    """
+    assert normalizar("  VIÑA DEL MAR") == normalizar("Vina del Mar") == "vina del mar"</code></pre>
+<p>pytest busca solo los archivos que empiezan con <code>test_</code> y, dentro, las funciones que empiezan con <code>test_</code>. Cada <code>assert</code> es una condición que debe cumplirse. Córrelas con <code>pytest -v</code> desde la carpeta del proyecto:</p>
+<pre class="salida"><code class="nohighlight">test_limpiar.py::test_descuento_en_sus_cuatro_formatos PASSED
+test_limpiar.py::test_fechas_en_tres_formatos PASSED
+test_limpiar.py::test_normalizar_sucursal PASSED
+============================== 3 passed</code></pre>
+<p>El <code>from limpiar import ...</code> funciona porque el <code>main()</code> de <code>limpiar.py</code> está protegido por <code>if __name__ == "__main__"</code>: importar el archivo no ejecuta la limpieza. Agrega una prueba por cada formato raro que encuentres; si algún día cambias una función y rompes un caso, te enteras al instante.</p>
+</details>
+<details class="paso"><summary>Elegir el archivo al ejecutar, con argparse</summary>
+<p>Para que el script sirva con el archivo del trimestre siguiente sin editarlo, agrega <code>import argparse</code> arriba y esta función antes de <code>main</code>:</p>
+<pre><code class="language-python">def leer_argumentos():
+    """
+    Inputs: ninguno (lee la línea de comandos).
+    Return: objeto con el atributo archivo (str).
+    Qué hace: permite pasar otro CSV al ejecutar; si no se indica, usa el de siempre.
+    """
+    parser = argparse.ArgumentParser(description="Limpia una exportación de ventas del sistema antiguo.")
+    parser.add_argument("archivo", nargs="?", default=str(ENTRADA),
+                        help="CSV a limpiar (por defecto, datos/crudos/ventas_sucias.csv)")
+    return parser.parse_args()</code></pre>
+<p>En <code>main</code>, cambia <code>leer(ENTRADA)</code> por <code>leer(Path(leer_argumentos().archivo))</code>. <code>nargs="?"</code> hace que el archivo sea opcional. Ahora sirven <code>python limpiar.py</code> (el de siempre), <code>python limpiar.py datos/crudos/otro.csv</code> y <code>python limpiar.py --help</code>, que muestra la ayuda sin que escribas nada más.</p>
+</details>
+<details class="paso"><summary>Cargar el resultado a PostgreSQL</summary>
+<p>Al final de <code>main</code>, después de guardar los CSV:</p>
+<pre><code class="language-python">from sqlalchemy import create_engine
+
+motor = create_engine(URL_BASE)
+limpias.to_sql("ventas_t4_2025", motor, schema="practica", if_exists="replace", index=False)</code></pre>
+<p><code>to_sql</code> crea la tabla con columnas del tipo adecuado y carga las filas. <code>if_exists="replace"</code> la reemplaza si ya existe, para que el script se pueda correr varias veces; sin él, la segunda vez daría error. Compruébalo en DBeaver o con <code>SELECT count(*) FROM practica.ventas_t4_2025;</code>: deben ser 5.362 filas. El esquema <code>practica</code> es el de <a href="../sql/6-crear-y-modificar.html">la página 6 de SQL</a>.</p>
+</details>
 <p>La solución de referencia está en <a href="https://github.com/Gabobriel7/guia-practicas/blob/main/soluciones/proyecto-3-limpieza.py"><code>soluciones/proyecto-3-limpieza.py</code></a>. Mírala al terminar: compara tus decisiones con las suyas, más que el código línea por línea.</p>
 
 <h2 id="entrevista">Cómo contarlo en una entrevista</h2>

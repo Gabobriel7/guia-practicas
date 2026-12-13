@@ -53,7 +53,7 @@
 <p><strong>Pregunta:</strong> ¿cómo han evolucionado la UF, el dólar y la UTM en los últimos diez años, y cuánto se ha encarecido la vida en pesos?</p>
 <ul>
 <li><strong>Datos:</strong> la API de <a href="https://mindicador.cl/">mindicador.cl</a>, que ya usaste en <a href="../complementos/apis.html">APIs y JSON</a>. Un año por petición.</li>
-<li><strong>Extracción:</strong> un script con la función <code>descargar_indicador(codigo, anio)</code> que recorra los años y guarde un CSV por indicador, sin volver a descargar lo que ya tiene.</li>
+<li><strong>Extracción:</strong> un script con la función <code>descargar(codigo, anio)</code> que recorra los años y guarde cada respuesta en un archivo, sin volver a descargar lo que ya tiene completo.</li>
 <li><strong>Base de datos:</strong> una tabla <code>indicadores(codigo, fecha, valor)</code> con clave primaria compuesta (<code>codigo</code>, <code>fecha</code>), cargada con <code>to_sql</code> o con <code>ON CONFLICT DO NOTHING</code> para poder correr la carga varias veces.</li>
 <li><strong>Análisis:</strong> variación anual con <code>lag</code>, el mes de mayor alza de cada año, promedios móviles, y la correlación entre el dólar y la UF.</li>
 <li><strong>Para ir más allá:</strong> automatiza la actualización mensual con un temporizador de systemd, como en el Proyecto 4.</li>
@@ -103,6 +103,1018 @@
     ports:
       - "127.0.0.1:5433:5432"</code></pre>
 <p>El volumen de datos no choca: Docker le agrega adelante el nombre de la carpeta del proyecto (<code>proyecto-final_datos-postgres</code>), así que cada proyecto guarda sus datos aparte.</p>
+
+<h2 id="guia">Guía paso a paso</h2>
+<p>Este proyecto no trae números de control porque la pregunta y las conclusiones son tuyas. Aun así, para que nunca quedes detenido, aquí está la idea A resuelta de punta a punta: cada paso trae el código probado, por qué está escrito así, la salida que deberías ver y qué hacer si algo falla. Si eliges la idea A, intenta escribir cada script por tu cuenta y abre un paso solo cuando te atasques. Si eliges la B o la C, el paso 1 y los pasos 4 a 8 sirven casi tal cual, y después de ellos hay herramientas para leer un archivo grande que no conoces.</p>
+<aside class="nota"><strong>Sobre las cifras</strong>Las salidas son de una descarga hecha el 12 de diciembre de 2026. Los valores de 2016 a 2025 ya no cambian, así que sirven para comprobar tu trabajo; los de 2026 en adelante dependen del día en que descargues.</aside>
+
+<details class="paso"><summary>Paso 1. Crear el proyecto y encender su base</summary>
+<pre><code class="language-bash">mkdir -p ~/Proyectos/proyecto-final/sql
+cd ~/Proyectos/proyecto-final
+python -m venv .venv
+source .venv/bin/activate.fish
+pip install requests pandas sqlalchemy "psycopg[binary]" matplotlib
+printf 'requests\npandas\nsqlalchemy\npsycopg[binary]\nmatplotlib\n' &gt; requirements.txt
+printf '.venv/\n__pycache__/\ndatos/crudos/\n' &gt; .gitignore
+git init</code></pre>
+<ul>
+<li>Son las librerías de los proyectos anteriores: <code>requests</code> para la API, <code>pandas</code> para limpiar, <code>sqlalchemy</code> y <code>psycopg</code> para PostgreSQL, y <code>matplotlib</code> para los gráficos.</li>
+<li><code>datos/crudos/</code> va en el <code>.gitignore</code> porque se regenera con <code>extraer.py</code>. El CSV limpio (unos 160 KB) sí se sube: así quien visite el repositorio ve los datos sin correr nada.</li>
+</ul>
+<p>Crea <code>compose.yaml</code>. Es el de la guía con los cambios de <a href="#base-propia">la sección anterior</a>: otro nombre de contenedor, otra base y el puerto 5433, para que las dos puedan estar encendidas a la vez.</p>
+<pre><code class="language-yaml"># Base de datos del proyecto final: indicadores económicos de Chile.
+#
+# Encender:                   docker compose up -d
+# Abrir la consola de SQL:    docker compose exec db psql -U postgres -d indicadores
+# Apagar (se conservan):      docker compose stop
+# Borrar todo, con los datos: docker compose down -v
+#
+# Usa el puerto 5433 para no chocar con la base de la guía, que usa el 5432.
+services:
+  db:
+    image: postgres:18
+    container_name: proyecto-final-db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: practica
+      POSTGRES_DB: indicadores
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - datos-postgres:/var/lib/postgresql
+    restart: unless-stopped
+
+volumes:
+  datos-postgres:</code></pre>
+<p><code>POSTGRES_DB</code> crea la base <code>indicadores</code> la primera vez que se enciende, cuando el volumen está vacío. Enciéndela y comprueba que responde:</p>
+<pre><code class="language-bash">docker compose up -d
+docker compose exec db psql -U postgres -d indicadores -c "SELECT 1 AS conectado;"
+docker ps --format '{{.Names}}  {{.Ports}}'</code></pre>
+<pre class="salida"><code class="nohighlight"> conectado
+-----------
+         1
+(1 row)
+
+proyecto-final-db  127.0.0.1:5433-&gt;5432/tcp
+practica-postgres  127.0.0.1:5432-&gt;5432/tcp</code></pre>
+<p>Si la consulta dice <code>server closed the connection unexpectedly</code>, la base todavía está arrancando: espera unos segundos y repite. La línea de <code>practica-postgres</code> aparece solo si la base de la guía también está encendida.</p>
+<p>Alternativa: crear la base <code>indicadores</code> dentro del contenedor de la guía y no tener un segundo contenedor. Funciona, pero tu proyecto quedaría dependiendo de la guía y nadie podría reproducirlo solo con tu repositorio. Por eso se recomienda que tenga su propio <code>compose.yaml</code>.</p>
+</details>
+
+<details class="paso"><summary>Paso 2. Descargar los datos: <code>extraer.py</code></summary>
+<p>Antes de programar, mira qué responde la API para un año:</p>
+<pre><code class="language-bash">curl -s https://mindicador.cl/api/uf/2016 | head -c 250</code></pre>
+<pre class="salida"><code class="nohighlight">{"version":"1.7.0","autor":"mindicador.cl","codigo":"uf","nombre":"Unidad de fomento (UF)","unidad_medida":"Pesos","serie":[{"fecha":"2016-12-31T03:00:00.000Z","valor":26347.98},{"fecha":"2016-12-30T03:00:00.000Z","valor":26347.13},</code></pre>
+<p>Es un JSON con datos del indicador y una lista <code>serie</code> con un valor por fecha, del más reciente al más antiguo. Guarda <code>extraer.py</code>:</p>
+<pre><code class="language-python">"""
+Descarga la UF, el dólar observado y la UTM desde mindicador.cl, un año por petición.
+
+Guarda cada respuesta tal como llega en datos/crudos/CODIGO_ANIO.json. No vuelve a
+descargar un año que ya tiene completo: el año en curso se pide siempre, porque todavía
+está cambiando.
+Uso, desde la carpeta del proyecto:  python extraer.py
+"""
+import datetime as dt
+import json
+import time
+from pathlib import Path
+
+import requests
+
+CARPETA = Path(__file__).resolve().parent
+CRUDOS = CARPETA / "datos" / "crudos"
+INDICADORES = ["uf", "dolar", "utm"]
+PRIMER_ANIO = 2016
+PAUSA_SEGUNDOS = 1
+INTENTOS = 3
+
+
+def descargar(codigo, anio):
+    """
+    Inputs: codigo (str) del indicador, como "uf", y anio (int).
+    Return: el JSON de la respuesta, como diccionario.
+    Qué hace: pide un año a la API. Si no responde a tiempo o se corta la conexión,
+              espera y reintenta, cada vez un poco más, hasta INTENTOS veces. Si responde
+              con un código de error, o con un JSON sin la lista "serie", lanza una
+              excepción con el detalle, para no guardar una respuesta inútil.
+    """
+    for intento in range(1, INTENTOS + 1):
+        try:
+            respuesta = requests.get(f"https://mindicador.cl/api/{codigo}/{anio}", timeout=30)
+            respuesta.raise_for_status()
+            datos = respuesta.json()
+            if "serie" not in datos:
+                raise ValueError(f"La API no devolvió datos para {codigo} {anio}: {datos.get('message')}")
+            return datos
+        except (requests.Timeout, requests.ConnectionError):
+            if intento == INTENTOS:
+                raise
+            print(f"{codigo} {anio}: sin respuesta; reintento en {10 * intento} segundos")
+            time.sleep(10 * intento)
+
+
+def esta_completo(ruta, anio):
+    """
+    Inputs: ruta (Path) del archivo de un año y anio (int) al que corresponde.
+    Return: True si el archivo existe y se guardó después de que ese año terminó.
+    Qué hace: decide si hay que volver a descargar. Un año descargado antes del 31 de
+              diciembre quedó incompleto, aunque hoy ya sea un año cerrado.
+    """
+    return ruta.exists() and dt.date.fromtimestamp(ruta.stat().st_mtime).year &gt; anio
+
+
+def main():
+    """
+    Inputs: ninguno.
+    Return: None.
+    Qué hace: recorre indicadores y años, salta los que ya están completos y hace una
+              pausa entre peticiones para no cargar el servidor.
+    """
+    CRUDOS.mkdir(parents=True, exist_ok=True)
+    anio_actual = dt.date.today().year
+    for codigo in INDICADORES:
+        for anio in range(PRIMER_ANIO, anio_actual + 1):
+            ruta = CRUDOS / f"{codigo}_{anio}.json"
+            if esta_completo(ruta, anio):
+                continue
+            datos = descargar(codigo, anio)
+            ruta.write_text(json.dumps(datos, ensure_ascii=False), encoding="utf-8")
+            print(f"{ruta.name}: {len(datos['serie'])} valores")
+            time.sleep(PAUSA_SEGUNDOS)
+
+
+if __name__ == "__main__":
+    main()</code></pre>
+<ul>
+<li><strong>Guarda la respuesta tal como llega.</strong> Si mañana cambias la limpieza, no hace falta descargar de nuevo, y queda la evidencia de lo que decía la fuente el día que la consultaste.</li>
+<li><strong><code>esta_completo</code></strong> evita descargar dos veces lo mismo. Un año ya cerrado no cambia, pero ojo: si lo descargaste antes del 31 de diciembre, quedó incompleto. Por eso no basta con ver si el archivo existe; se mira también cuándo se guardó. El año en curso siempre se vuelve a pedir.</li>
+<li><strong><code>timeout=30</code> y los reintentos.</strong> Sin <code>timeout</code>, <code>requests</code> puede esperar para siempre. Mientras se preparaba esta guía, la API tardó más de 30 segundos en una petición y la primera versión del script se cayó a mitad de la descarga con <code>ReadTimeout</code>. Ahora espera 10 segundos, después 20, y recién ahí se rinde.</li>
+<li><strong><code>raise_for_status()</code> y el control de <code>"serie"</code>.</strong> El primero detiene el script si el servidor responde con un código de error. El segundo existe porque, si escribes mal el código (<code>dolares</code> en vez de <code>dolar</code>), esta API a veces responde con un error 500 y a veces con un JSON de error y código 200, como si todo estuviera bien. Sin el control, en el segundo caso el script guardaría ese error como si fuera un año de datos.</li>
+<li><code>time.sleep(PAUSA_SEGUNDOS)</code>: son 33 peticiones seguidas a un servicio gratuito; una pausa de un segundo no te cuesta nada y no lo sobrecarga.</li>
+<li><code>ensure_ascii=False</code> guarda "Dólar" legible, en vez de <code>D\u00f3lar</code>.</li>
+</ul>
+<p>Córrelo con <code>python extraer.py</code>. La primera vez imprime 33 líneas, una por archivo, y tarda alrededor de un minuto por las pausas. Comienza así:</p>
+<pre class="salida"><code class="nohighlight">uf_2016.json: 366 valores
+uf_2017.json: 365 valores
+uf_2018.json: 365 valores</code></pre>
+<div class="tabla"><table>
+<thead><tr><th>Indicador</th><th>Valores por año</th><th>Por qué</th></tr></thead>
+<tbody>
+<tr><td>UF</td><td>365, o 366 en 2016, 2020 y 2024</td><td>Tiene un valor para cada día, incluidos fines de semana y festivos.</td></tr>
+<tr><td>Dólar</td><td>Entre 246 y 252</td><td>Solo existe en días hábiles. En 2026 son 239, y el último es el del lunes 14 de diciembre: el dólar observado de cada día se publica el día hábil anterior.</td></tr>
+<tr><td>UTM</td><td>12</td><td>Un valor por mes.</td></tr>
+</tbody></table></div>
+<p>Si la descarga se corta a la mitad, vuelve a correrlo: lo que ya está completo no se repite. La segunda vez solo pide el año en curso:</p>
+<pre class="salida"><code class="nohighlight">uf_2026.json: 365 valores
+dolar_2026.json: 239 valores
+utm_2026.json: 12 valores</code></pre>
+</details>
+
+<details class="paso"><summary>Paso 3. Limpiar: <code>limpiar.py</code></summary>
+<p>Antes de limpiar, mira cómo vienen las fechas. En la carpeta del proyecto, con el entorno activo, abre <code>python</code> y pega:</p>
+<pre><code class="language-python">from limpiar import leer_crudos, CRUDOS
+crudo = leer_crudos(CRUDOS)
+print(crudo[(crudo["codigo"] == "dolar") &amp; crudo["fecha"].str.startswith("2022-09-0")].to_string(index=False))</code></pre>
+<p>Esto usa la función <code>leer_crudos</code> del script de más abajo; si todavía no lo tienes, créalo primero. La salida muestra el dólar de comienzos de septiembre de 2022:</p>
+<pre class="salida"><code class="nohighlight">codigo                    fecha  valor
+ dolar 2022-09-09T03:00:00.000Z 881.04
+ dolar 2022-09-08T03:00:00.000Z 886.34
+ dolar 2022-09-07T03:00:00.000Z 888.51
+ dolar 2022-09-06T03:00:00.000Z 866.28
+ dolar 2022-09-05T03:00:00.000Z 885.52
+ dolar 2022-09-02T04:00:00.000Z 898.24
+ dolar 2022-09-01T04:00:00.000Z 898.04</code></pre>
+<p>Cada fecha es la medianoche de Chile escrita en hora UTC (la <code>Z</code> del final): <code>T04:00</code> cuando Chile está 4 horas detrás de UTC, en invierno, y <code>T03:00</code> cuando está 3 horas detrás, en verano. Por lo tanto, los primeros 10 caracteres ya son la fecha chilena.</p>
+<aside class="ojo"><strong>La trampa de la zona horaria</strong>Lo que parece más correcto es convertir a la hora de Chile con <code>pd.to_datetime(tabla["fecha"], utc=True).dt.tz_convert("America/Santiago").dt.date</code>. Pero en 2022 el cambio al horario de verano se postergó una semana, del 4 al 11 de septiembre, por el plebiscito del 4 de septiembre. La API guardó del 5 al 11 de septiembre con horario de verano (<code>T03:00</code>), mientras que la base de zonas horarias que usa Python sabe que todavía regía el de invierno. Al convertir, esas 12 filas (5 del dólar y 7 de la UF) caen en el día anterior: aparece un dólar el domingo 4 de septiembre y la UF del 4 de septiembre queda con dos valores distintos. Por eso el script toma la fecha como texto y no convierte zonas horarias.</aside>
+<p>Guarda <code>limpiar.py</code>:</p>
+<pre><code class="language-python">"""
+Junta los JSON de datos/crudos/ en una sola tabla limpia: datos/procesados/indicadores.csv,
+con las columnas codigo, fecha y valor. Muestra qué encontró y qué hizo con cada problema.
+Uso, desde la carpeta del proyecto:  python limpiar.py
+"""
+import json
+from pathlib import Path
+
+import pandas as pd
+
+CARPETA = Path(__file__).resolve().parent
+CRUDOS = CARPETA / "datos" / "crudos"
+PROCESADOS = CARPETA / "datos" / "procesados"
+
+
+def leer_crudos(carpeta):
+    """
+    Inputs: carpeta (Path) con los archivos CODIGO_ANIO.json de la API.
+    Return: DataFrame con una fila por valor: codigo, fecha (texto, tal como viene) y valor.
+    Qué hace: abre cada archivo y saca la lista "serie", junto con el código del indicador.
+    """
+    filas = []
+    for ruta in sorted(carpeta.glob("*.json")):
+        datos = json.loads(ruta.read_text(encoding="utf-8"))
+        for punto in datos["serie"]:
+            filas.append({"codigo": datos["codigo"], "fecha": punto["fecha"], "valor": punto["valor"]})
+    return pd.DataFrame(filas)
+
+
+def limpiar(tabla):
+    """
+    Inputs: tabla (DataFrame) como la devuelve leer_crudos.
+    Return: (tabla limpia ordenada por codigo y fecha, diccionario con lo que se encontró).
+    Qué hace: deja la fecha como AAAA-MM-DD, quita las filas repetidas y se detiene si queda
+              una fecha con dos valores distintos o un valor que no sea positivo.
+    """
+    tabla = tabla.copy()
+    tabla["fecha"] = pd.to_datetime(tabla["fecha"].str[:10]).dt.date
+    antes = len(tabla)
+    tabla = tabla.drop_duplicates()
+    informe = {"filas_leidas": antes, "repetidas_eliminadas": antes - len(tabla)}
+    assert not tabla.duplicated(["codigo", "fecha"]).any(), "Hay fechas con dos valores distintos"
+    assert (tabla["valor"] &gt; 0).all(), "Hay valores cero o negativos"
+    return tabla.sort_values(["codigo", "fecha"]).reset_index(drop=True), informe
+
+
+def main():
+    """
+    Inputs: ninguno.
+    Return: None.
+    Qué hace: lee, limpia, muestra el informe y un resumen por indicador, y guarda el CSV.
+    """
+    tabla, informe = limpiar(leer_crudos(CRUDOS))
+    for clave, valor in informe.items():
+        print(f"{clave:&lt;22}{valor:&gt;8}")
+    print(tabla.groupby("codigo").agg(filas=("valor", "size"), desde=("fecha", "min"), hasta=("fecha", "max")))
+    PROCESADOS.mkdir(parents=True, exist_ok=True)
+    tabla.to_csv(PROCESADOS / "indicadores.csv", index=False)
+
+
+if __name__ == "__main__":
+    main()</code></pre>
+<ul>
+<li><code>str[:10]</code> toma "2022-09-05" de "2022-09-05T03:00:00.000Z", y <code>pd.to_datetime(...).dt.date</code> lo convierte en fecha.</li>
+<li><code>drop_duplicates()</code> quita solo las filas repetidas por completo (mismo indicador, fecha y valor). La fuente tiene una: el dólar del 19 de abril de 2022 viene dos veces, con 817,7.</li>
+<li>Los dos <code>assert</code> detienen el script con un mensaje claro en vez de guardar datos dudosos. Si un mismo día tuviera dos valores distintos, no hay forma automática de saber cuál es el correcto: hay que mirarlo. La trampa de la zona horaria produce justo ese error.</li>
+<li>El informe que imprime es lo que pide la pauta: qué problemas había y qué se hizo con cada uno. Cópialo al README.</li>
+</ul>
+<p>Con <code>python limpiar.py</code> debe mostrar:</p>
+<pre class="salida"><code class="nohighlight">filas_leidas              6877
+repetidas_eliminadas         1
+        filas       desde       hasta
+codigo
+dolar    2726  2016-01-04  2026-12-14
+uf       4018  2016-01-01  2026-12-31
+utm       132  2016-01-01  2026-12-01</code></pre>
+<p>Las 6.876 filas son las 6.877 leídas menos la repetida. Alternativa para <code>leer_crudos</code>: <code>pd.DataFrame</code> convierte directamente la lista <code>serie</code> en una tabla, sin el ciclo interno. Este cuerpo da exactamente el mismo resultado:</p>
+<pre><code class="language-python">partes = []
+for ruta in sorted(carpeta.glob("*.json")):
+    datos = json.loads(ruta.read_text(encoding="utf-8"))
+    partes.append(pd.DataFrame(datos["serie"]).assign(codigo=datos["codigo"]))
+return pd.concat(partes, ignore_index=True)[["codigo", "fecha", "valor"]]</code></pre>
+</details>
+
+<details class="paso"><summary>Paso 4. Cargar a PostgreSQL: <code>cargar.py</code></summary>
+<pre><code class="language-python">"""
+Carga datos/procesados/indicadores.csv en la tabla indicadores de PostgreSQL.
+
+Se puede correr todas las veces que quieras: lo que ya está en la tabla no se duplica.
+Uso, con la base del proyecto encendida (docker compose up -d):  python cargar.py
+La conexión se lee de la variable de entorno DB_URL; si no existe, usa la base del proyecto.
+"""
+import os
+from pathlib import Path
+
+import pandas as pd
+from sqlalchemy import create_engine, text
+
+CARPETA = Path(__file__).resolve().parent
+PROCESADOS = CARPETA / "datos" / "procesados" / "indicadores.csv"
+URL = os.environ.get("DB_URL", "postgresql+psycopg://postgres:practica@localhost:5433/indicadores")
+
+SQL_TABLA = text("""
+    CREATE TABLE IF NOT EXISTS indicadores (
+        codigo text           NOT NULL,
+        fecha  date           NOT NULL,
+        valor  numeric(12, 2) NOT NULL CHECK (valor &gt; 0),
+        PRIMARY KEY (codigo, fecha)
+    )
+""")
+
+SQL_INSERTAR = text("""
+    INSERT INTO indicadores (codigo, fecha, valor)
+    VALUES (:codigo, :fecha, :valor)
+    ON CONFLICT (codigo, fecha) DO NOTHING
+""")
+
+SQL_RESUMEN = text("""
+    SELECT codigo, count(*) AS filas, min(fecha) AS desde, max(fecha) AS hasta
+    FROM indicadores
+    GROUP BY codigo
+    ORDER BY codigo
+""")
+
+
+def main():
+    """
+    Inputs: ninguno.
+    Return: None.
+    Qué hace: crea la tabla si no existe, inserta las filas del CSV que todavía no están
+              (todo en una transacción) y muestra cuántas agregó y el total por indicador.
+    """
+    filas = pd.read_csv(PROCESADOS).to_dict("records")
+    with create_engine(URL).begin() as conexion:
+        conexion.execute(SQL_TABLA)
+        antes = conexion.execute(text("SELECT count(*) FROM indicadores")).scalar()
+        conexion.execute(SQL_INSERTAR, filas)
+        total = conexion.execute(text("SELECT count(*) FROM indicadores")).scalar()
+        resumen = conexion.execute(SQL_RESUMEN).all()
+    print(f"Filas en el CSV: {len(filas)}. Agregadas: {total - antes}. Total en la tabla: {total}.")
+    for codigo, cantidad, desde, hasta in resumen:
+        print(f"  {codigo:&lt;6}{cantidad:&gt;6}  {desde} a {hasta}")
+
+
+if __name__ == "__main__":
+    main()</code></pre>
+<ul>
+<li><code>numeric(12, 2)</code> guarda decimales exactos; <code>float</code> los aproxima. Con montos y precios se usa siempre <code>numeric</code>.</li>
+<li><code>PRIMARY KEY (codigo, fecha)</code>: un valor por indicador y día, y es la propia base la que impide duplicados. El <code>CHECK (valor &gt; 0)</code> repite la regla de <code>limpiar.py</code>, ahora a cargo de la base.</li>
+<li><code>ON CONFLICT (codigo, fecha) DO NOTHING</code> hace que la carga se pueda repetir: si la fila ya está, la salta. Así puedes correr todo el proceso cada mes y solo entran los días nuevos.</li>
+<li><code>conexion.execute(SQL_INSERTAR, filas)</code> recibe una lista de diccionarios y ejecuta el <code>INSERT</code> para todos, en lotes.</li>
+<li><code>create_engine(URL).begin()</code> abre una transacción: si algo falla a mitad de camino, no se guarda nada y nunca queda una carga a medias.</li>
+<li><code>DB_URL</code> permite apuntar a otra base sin tocar el código, por ejemplo <code>DB_URL=postgresql+psycopg://postgres:practica@localhost:5432/tienda python cargar.py</code>.</li>
+</ul>
+<p>La primera vez:</p>
+<pre class="salida"><code class="nohighlight">Filas en el CSV: 6876. Agregadas: 6876. Total en la tabla: 6876.
+  dolar   2726  2016-01-04 a 2026-12-14
+  uf      4018  2016-01-01 a 2026-12-31
+  utm      132  2016-01-01 a 2026-12-01</code></pre>
+<p>Y si lo corres de nuevo, no se duplica nada (la primera línea cambia; el resumen es el mismo):</p>
+<pre class="salida"><code class="nohighlight">Filas en el CSV: 6876. Agregadas: 0. Total en la tabla: 6876.</code></pre>
+<p>Sin el <code>ON CONFLICT</code>, la segunda vez falla con:</p>
+<pre class="salida"><code class="nohighlight">sqlalchemy.exc.IntegrityError: (psycopg.errors.UniqueViolation) duplicate key value violates unique constraint "indicadores_pkey"
+DETAIL:  Key (codigo, fecha)=(dolar, 2016-01-04) already exists.</code></pre>
+<p>Alternativas:</p>
+<ul>
+<li>Si la fuente pudiera corregir valores antiguos, cambia <code>DO NOTHING</code> por <code>DO UPDATE SET valor = EXCLUDED.valor</code>: actualiza el valor de las filas que ya estaban. <code>EXCLUDED</code> es la fila que se intentó insertar.</li>
+<li><code>tabla.to_sql("indicadores", motor, if_exists="replace")</code> es más corto, pero borra y vuelve a crear la tabla en cada carga, sin la clave primaria ni el <code>CHECK</code>.</li>
+</ul>
+</details>
+
+<details class="paso"><summary>Paso 5. Analizar en SQL: <code>sql/analisis.sql</code></summary>
+<p>Escribe las cinco consultas de abajo en <code>sql/analisis.sql</code>, una tras otra y con sus comentarios. Para correr el archivo completo:</p>
+<pre><code class="language-bash">docker compose exec -T db psql -U postgres -d indicadores &lt; sql/analisis.sql</code></pre>
+<p>El <code>-T</code> es necesario para que <code>psql</code> lea el archivo que llega con <code>&lt;</code>. También puedes abrirlo en DBeaver con una conexión nueva a <code>localhost</code>, puerto 5433, base <code>indicadores</code>, usuario <code>postgres</code> y clave <code>practica</code>, y ejecutarlo completo con <kbd>Alt</kbd>+<kbd>X</kbd>.</p>
+<p><strong>1. Cuánto subió cada indicador.</strong></p>
+<pre><code class="language-sql">-- 1. Cuánto subió cada indicador en todo el periodo: primer y último valor.
+SELECT codigo,
+       min(fecha)                                                      AS desde,
+       max(fecha)                                                      AS hasta,
+       (array_agg(valor ORDER BY fecha))[1]                            AS primer_valor,
+       (array_agg(valor ORDER BY fecha DESC))[1]                       AS ultimo_valor,
+       round(100 * ((array_agg(valor ORDER BY fecha DESC))[1]
+                    / (array_agg(valor ORDER BY fecha))[1] - 1), 1)    AS alza_pct
+FROM indicadores
+GROUP BY codigo
+ORDER BY codigo;</code></pre>
+<pre class="salida"><code class="nohighlight"> codigo |   desde    |   hasta    | primer_valor | ultimo_valor | alza_pct
+--------+------------+------------+--------------+--------------+----------
+ dolar  | 2016-01-04 | 2026-12-14 |       710.16 |      1031.20 |     45.2
+ uf     | 2016-01-01 | 2026-12-31 |     25629.09 |     41678.50 |     62.6
+ utm    | 2016-01-01 | 2026-12-01 |     44955.00 |     72802.00 |     61.9
+(3 rows)</code></pre>
+<p><code>array_agg(valor ORDER BY fecha)</code> arma una lista con todos los valores, ordenada por fecha, y <code>[1]</code> toma el primero (en PostgreSQL los arreglos parten en 1). Con <code>ORDER BY fecha DESC</code>, el primero es el último valor. El primer dólar es del 4 de enero porque los días 1 a 3 no fueron hábiles. Alternativa: las funciones de ventana <code>first_value</code> y <code>last_value</code>.</p>
+<p><strong>2. Cierre de cada año y su variación.</strong></p>
+<pre><code class="language-sql">-- 2. Valor de cierre de cada año y su variación contra el cierre del año anterior.
+WITH cierre AS (
+    SELECT DISTINCT ON (codigo, extract(year FROM fecha))
+           codigo, extract(year FROM fecha)::int AS anio, fecha, valor
+    FROM indicadores
+    ORDER BY codigo, extract(year FROM fecha), fecha DESC
+)
+SELECT codigo, anio, fecha, valor,
+       round(100 * (valor / lag(valor) OVER (PARTITION BY codigo ORDER BY anio) - 1), 1) AS variacion_pct
+FROM cierre
+WHERE codigo = 'uf'
+ORDER BY anio;</code></pre>
+<pre class="salida"><code class="nohighlight"> codigo | anio |   fecha    |  valor   | variacion_pct
+--------+------+------------+----------+---------------
+ uf     | 2016 | 2016-12-31 | 26347.98 |
+ uf     | 2017 | 2017-12-31 | 26798.14 |           1.7
+ uf     | 2018 | 2018-12-31 | 27565.79 |           2.9
+ uf     | 2019 | 2019-12-31 | 28309.94 |           2.7
+ uf     | 2020 | 2020-12-31 | 29070.33 |           2.7
+ uf     | 2021 | 2021-12-31 | 30991.74 |           6.6
+ uf     | 2022 | 2022-12-31 | 35110.98 |          13.3
+ uf     | 2023 | 2023-12-31 | 36789.36 |           4.8
+ uf     | 2024 | 2024-12-31 | 38416.69 |           4.4
+ uf     | 2025 | 2025-12-31 | 39727.96 |           3.4
+ uf     | 2026 | 2026-12-31 | 41678.50 |           4.9
+(11 rows)</code></pre>
+<p><code>DISTINCT ON (codigo, año)</code> deja una sola fila por cada combinación: la primera según el <code>ORDER BY</code>, que aquí es la fecha más reciente de cada año. Es exclusivo de PostgreSQL; en otras bases se hace con <code>row_number()</code>. Después, <code>lag(valor)</code> trae el cierre del año anterior para calcular la variación. Cuidado con el último año: si descargas en marzo, aparecerá el año en curso con un "cierre" que todavía no lo es. En esta descarga 2026 ya está completo porque la UF se publica por adelantado, hasta el día 9 del mes siguiente.</p>
+<p><strong>3. El mes de mayor alza de cada año.</strong></p>
+<pre><code class="language-sql">-- 3. El mes en que más subió la UF cada año (promedio del mes contra el mes anterior).
+WITH mensual AS (
+    SELECT date_trunc('month', fecha)::date AS mes, avg(valor) AS promedio
+    FROM indicadores
+    WHERE codigo = 'uf'
+    GROUP BY 1
+), alzas AS (
+    SELECT mes, promedio / lag(promedio) OVER (ORDER BY mes) - 1 AS alza
+    FROM mensual
+), ranking AS (
+    SELECT mes, alza, row_number() OVER (PARTITION BY extract(year FROM mes) ORDER BY alza DESC) AS puesto
+    FROM alzas
+    WHERE alza IS NOT NULL
+)
+SELECT extract(year FROM mes)::int AS anio, to_char(mes, 'MM') AS mes, round(100 * alza, 2) AS alza_pct
+FROM ranking
+WHERE puesto = 1
+ORDER BY anio;</code></pre>
+<pre class="salida"><code class="nohighlight"> anio | mes | alza_pct
+------+-----+----------
+ 2016 | 03  |     0.43
+ 2017 | 12  |     0.44
+ 2018 | 03  |     0.36
+ 2019 | 12  |     0.59
+ 2020 | 11  |     0.60
+ 2021 | 11  |     1.19
+ 2022 | 05  |     1.72
+ 2023 | 05  |     0.85
+ 2024 | 12  |     0.76
+ 2025 | 03  |     0.88
+ 2026 | 05  |     1.05
+(11 rows)</code></pre>
+<p>Tres pasos encadenados con <code>WITH</code>: el promedio de cada mes, su cambio contra el mes anterior con <code>lag</code>, y un ranking de los meses dentro de cada año con <code>row_number()</code>, del que se queda el primero. Se comparan promedios mensuales porque la UF cambia un poco cada día y lo que interesa es el ritmo del mes. Enero de 2016 no tiene mes anterior, así que su alza es <code>NULL</code> y queda fuera.</p>
+<p><strong>4. Promedio móvil del dólar.</strong></p>
+<pre><code class="language-sql">-- 4. El dólar de los últimos días y su promedio móvil de las últimas 30 observaciones.
+SELECT fecha, valor,
+       round(avg(valor) OVER (ORDER BY fecha ROWS BETWEEN 29 PRECEDING AND CURRENT ROW), 2) AS promedio_30
+FROM indicadores
+WHERE codigo = 'dolar'
+ORDER BY fecha DESC
+LIMIT 5;</code></pre>
+<pre class="salida"><code class="nohighlight">   fecha    |  valor  | promedio_30
+------------+---------+-------------
+ 2026-12-14 | 1031.20 |     1008.34
+ 2026-12-11 | 1029.09 |     1007.08
+ 2026-12-10 | 1024.18 |     1005.48
+ 2026-12-09 | 1028.39 |     1004.18
+ 2026-12-07 | 1035.90 |     1003.04
+(5 rows)</code></pre>
+<p><code>ROWS BETWEEN 29 PRECEDING AND CURRENT ROW</code> promedia las últimas 30 filas, es decir, los últimos 30 días hábiles (unas seis semanas), no 30 días del calendario. Para 30 días del calendario se usa <code>RANGE</code> con un intervalo:</p>
+<pre><code class="language-sql">round(avg(valor) OVER (ORDER BY fecha RANGE BETWEEN INTERVAL '29 days' PRECEDING AND CURRENT ROW), 2)</code></pre>
+<pre class="salida"><code class="nohighlight">   fecha    |  valor  | promedio_30_obs | promedio_30_dias
+------------+---------+-----------------+------------------
+ 2026-12-14 | 1031.20 |         1008.34 |          1022.48
+ 2026-12-11 | 1029.09 |         1007.08 |          1018.83
+ 2026-12-10 | 1024.18 |         1005.48 |          1016.35
+(3 rows)</code></pre>
+<p>Fíjate también en que el <code>LIMIT 5</code> no corta el promedio: las funciones de ventana se calculan antes del <code>ORDER BY</code> y el <code>LIMIT</code> finales, con toda la historia.</p>
+<p><strong>5. ¿Se mueven juntos el dólar y la UF?</strong></p>
+<pre><code class="language-sql">-- 5. ¿Se mueven juntos el dólar y la UF? Correlación de los valores y de sus variaciones mensuales.
+WITH mensual AS (
+    SELECT codigo, date_trunc('month', fecha)::date AS mes, avg(valor) AS promedio
+    FROM indicadores
+    WHERE codigo IN ('dolar', 'uf')
+    GROUP BY 1, 2
+), variacion AS (
+    SELECT codigo, mes, promedio,
+           promedio / lag(promedio) OVER (PARTITION BY codigo ORDER BY mes) - 1 AS cambio
+    FROM mensual
+)
+SELECT round(corr(d.promedio, u.promedio)::numeric, 2) AS correlacion_valores,
+       round(corr(d.cambio, u.cambio)::numeric, 2)     AS correlacion_variaciones
+FROM variacion d
+JOIN variacion u ON u.mes = d.mes AND u.codigo = 'uf'
+WHERE d.codigo = 'dolar';</code></pre>
+<pre class="salida"><code class="nohighlight"> correlacion_valores | correlacion_variaciones
+---------------------+-------------------------
+                0.91 |                    0.10
+(1 row)</code></pre>
+<p><code>corr</code> calcula la correlación de Pearson: 1 si dos variables suben y bajan juntas en proporción, 0 si no tienen relación lineal. Los valores dan 0,91 porque los dos indicadores suben con el tiempo por la inflación, aunque no se muevan juntos. Las variaciones mensuales, que quitan esa tendencia común, dan 0,10: mes a mes, casi no tienen relación. Es un error clásico con series de tiempo: compara variaciones, no niveles.</p>
+</details>
+
+<details class="paso"><summary>Paso 6. Los gráficos: <code>graficos.py</code></summary>
+<pre><code class="language-python">"""
+Genera los dos gráficos del informe en imagenes/, a partir de la base del proyecto.
+Uso, con la base encendida y los datos cargados:  python graficos.py
+"""
+import os
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import pandas as pd
+from sqlalchemy import create_engine, text
+
+CARPETA = Path(__file__).resolve().parent
+IMAGENES = CARPETA / "imagenes"
+URL = os.environ.get("DB_URL", "postgresql+psycopg://postgres:practica@localhost:5433/indicadores")
+COLORES = {"uf": "#257de0", "utm": "#f47230", "dolar": "#00b894"}
+LINEAS = {"uf": "-", "utm": "--", "dolar": "-"}
+NOMBRES = {"uf": "UF", "utm": "UTM", "dolar": "Dólar"}
+TEXTO, TEXTO_SUAVE, GRILLA, GRIS = "#191919", "#666666", "#e6e6e6", "#8c8c8c"
+
+SQL_MENSUAL = text("""
+    SELECT codigo, date_trunc('month', fecha)::date AS mes, avg(valor)::float AS promedio
+    FROM indicadores
+    GROUP BY codigo, mes
+    ORDER BY codigo, mes
+""")
+
+SQL_CIERRES_UF = text("""
+    SELECT extract(year FROM fecha)::int AS anio, valor::float AS valor
+    FROM indicadores
+    WHERE codigo = 'uf' AND extract(month FROM fecha) = 12 AND extract(day FROM fecha) = 31
+    ORDER BY anio
+""")
+
+
+def preparar_ejes(eje):
+    """
+    Inputs: eje (Axes de matplotlib).
+    Return: None.
+    Qué hace: deja la grilla y los bordes discretos, para que destaquen los datos.
+    """
+    eje.spines[["top", "right", "left"]].set_visible(False)
+    eje.spines["bottom"].set_color(GRIS)
+    eje.grid(axis="y", color=GRILLA, linewidth=0.8)
+    eje.set_axisbelow(True)
+    eje.tick_params(colors=TEXTO_SUAVE, length=0)
+
+
+def separar(alturas, minimo):
+    """
+    Inputs: alturas (dict nombre -&gt; posición vertical) y minimo (separación mínima).
+    Return: dict con las mismas claves y posiciones separadas al menos por minimo.
+    Qué hace: recorre las etiquetas de arriba hacia abajo y baja la que quedaría encima
+              de la anterior, para que los nombres al final de las líneas no se tapen.
+    """
+    resultado, anterior = {}, None
+    for nombre, altura in sorted(alturas.items(), key=lambda par: par[1], reverse=True):
+        if anterior is not None and anterior - altura &lt; minimo:
+            altura = anterior - minimo
+        resultado[nombre] = altura
+        anterior = altura
+    return resultado
+
+
+def grafico_indice(mensual, ruta):
+    """
+    Inputs: mensual (DataFrame con codigo, mes y promedio) y ruta (Path) del PNG.
+    Return: el índice de cada indicador en su último mes (Series), para citarlo en el informe.
+    Qué hace: lleva cada indicador a base 100 en su primer mes, así los tres se comparan en
+              una sola escala, y nombra cada línea en su extremo derecho. La UTM va con
+              guiones porque casi coincide con la UF y, si no, la taparía.
+    """
+    tabla = mensual.pivot(index="mes", columns="codigo", values="promedio")
+    indice = tabla / tabla.iloc[0] * 100
+    figura, eje = plt.subplots(figsize=(9, 5), dpi=150)
+    for codigo in ["uf", "utm", "dolar"]:
+        eje.plot(indice.index, indice[codigo], color=COLORES[codigo], linestyle=LINEAS[codigo],
+                 linewidth=2, label=NOMBRES[codigo])
+    ultimos = indice.iloc[-1]
+    for codigo, altura in separar(ultimos.to_dict(), minimo=5).items():
+        eje.annotate(f"{NOMBRES[codigo]} {ultimos[codigo]:.0f}", xy=(indice.index[-1], altura),
+                     xytext=(6, 0), textcoords="offset points", va="center", color=TEXTO, fontsize=10,
+                     annotation_clip=False)
+    preparar_ejes(eje)
+    eje.axhline(100, color=GRIS, linewidth=0.8)
+    eje.set_title("Desde 2016, la UF y la UTM subieron más que el dólar", loc="left", color=TEXTO, fontsize=13)
+    eje.set_ylabel("Índice (enero de 2016 = 100)", color=TEXTO_SUAVE)
+    eje.legend(loc="upper left", frameon=False, labelcolor=TEXTO)
+    eje.margins(x=0.01)
+    figura.tight_layout()
+    figura.savefig(ruta)
+    plt.close(figura)
+    return ultimos
+
+
+def grafico_variacion_uf(cierres, ruta):
+    """
+    Inputs: cierres (DataFrame con anio y valor de la UF el 31 de diciembre) y ruta (Path).
+    Return: la variación anual (Series indexada por año), para citarla en el informe.
+    Qué hace: calcula cuánto subió la UF cada año completo y destaca el año de mayor alza.
+    """
+    variacion = cierres.set_index("anio")["valor"].pct_change().dropna() * 100
+    mayor = variacion.idxmax()
+    colores = [COLORES["uf"] if anio == mayor else GRIS for anio in variacion.index]
+    figura, eje = plt.subplots(figsize=(9, 5), dpi=150)
+    eje.bar(variacion.index.astype(str), variacion, color=colores, width=0.7)
+    eje.annotate(f"{variacion[mayor]:.1f}%".replace(".", ","), xy=(str(mayor), variacion[mayor]),
+                 xytext=(0, 4), textcoords="offset points", ha="center", color=TEXTO, fontsize=10)
+    preparar_ejes(eje)
+    eje.set_title(f"La UF subió {variacion[mayor]:.1f}% en {mayor}, el año de mayor inflación".replace(".", ",", 1),
+                  loc="left", color=TEXTO, fontsize=13)
+    eje.set_ylabel("Variación de la UF en el año (%)", color=TEXTO_SUAVE)
+    figura.tight_layout()
+    figura.savefig(ruta)
+    plt.close(figura)
+    return variacion
+
+
+def main():
+    """
+    Inputs: ninguno.
+    Return: None.
+    Qué hace: consulta la base, dibuja los dos gráficos y muestra las cifras que citan.
+    """
+    IMAGENES.mkdir(exist_ok=True)
+    motor = create_engine(URL)
+    mensual = pd.read_sql(SQL_MENSUAL, motor)
+    cierres = pd.read_sql(SQL_CIERRES_UF, motor)
+    ultimos = grafico_indice(mensual, IMAGENES / "indice.png")
+    variacion = grafico_variacion_uf(cierres, IMAGENES / "variacion_uf.png")
+    print("Índice en el último mes (primer mes = 100):", ultimos.round(1).to_dict())
+    print("Variación anual de la UF (%):", variacion.round(1).to_dict())
+
+
+if __name__ == "__main__":
+    main()</code></pre>
+<ul>
+<li><code>matplotlib.use("Agg")</code>, antes de importar <code>pyplot</code>, dibuja directo a un archivo sin abrir ventanas. Es necesario si el script corre desde un temporizador o desde una terminal sin escritorio.</li>
+<li><strong>Índice base 100.</strong> La UF vale unos 40.000 pesos y el dólar unos 1.000; en un mismo eje, el dólar se vería como una línea plana. Un segundo eje tampoco sirve, porque eligiendo sus escalas puedes hacer que cualquier línea parezca cualquier cosa. Dividir cada serie por su primer valor y multiplicar por 100 las pone en la misma escala: 162 significa que subió 62%.</li>
+<li>Cada línea lleva su nombre en el extremo derecho, así no hay que ir a la leyenda. <code>separar</code> baja una etiqueta si queda encima de otra, porque la UF y la UTM terminan casi en el mismo valor. La UTM va con guiones y se dibuja después de la UF; si no, la taparía.</li>
+<li>En las barras solo se destaca el año de mayor alza y el resto va en gris: la vista va directo a la conclusión. Se usan los cierres del 31 de diciembre, así que solo aparecen años completos.</li>
+<li>Los títulos dicen la conclusión, como pide la pauta. El del índice es texto fijo: si actualizas los datos, revisa que siga siendo cierto.</li>
+</ul>
+<p>Con <code>python graficos.py</code> debe mostrar:</p>
+<pre class="salida"><code class="nohighlight">Índice en el último mes (primer mes = 100): {'dolar': 142.6, 'uf': 162.2, 'utm': 161.9}
+Variación anual de la UF (%): {2017: 1.7, 2018: 2.9, 2019: 2.7, 2020: 2.7, 2021: 6.6, 2022: 13.3, 2023: 4.8, 2024: 4.4, 2025: 3.4, 2026: 4.9}</code></pre>
+<p>Y deja estos dos archivos en <code>imagenes/</code>:</p>
+<figure><img src="../assets/img/p7-indice.png" alt="Gráfico de líneas: índice base 100 de la UF, la UTM y el dólar entre 2016 y 2026; la UF y la UTM terminan en 162 y el dólar en 143" width="900" height="500" loading="lazy"></figure>
+<figure><img src="../assets/img/p7-variacion-uf.png" alt="Gráfico de barras: variación anual de la UF entre 2017 y 2026, con 2022 destacado en 13,3%" width="900" height="500" loading="lazy"></figure>
+<p>Si prefieres explorar en un notebook (la carpeta <code>notebooks/</code> de la estructura), el mismo código funciona en una celda. Aun así, deja los gráficos finales en un script: se regeneran con un comando cada vez que actualizas los datos.</p>
+</details>
+
+<details class="paso"><summary>Paso 7. Validar contra una fuente oficial</summary>
+<p>La pauta pide al menos una validación. El SII publica una tabla con la UF de cada día del año: por ejemplo, <a href="https://www.sii.cl/valores_y_fechas/uf/uf2025.htm">la de 2025</a> (para otro año, cambia el número en la dirección). Consulta tres fechas en tu base:</p>
+<pre><code class="language-sql">SELECT fecha, valor
+FROM indicadores
+WHERE codigo = 'uf' AND fecha IN ('2016-01-01', '2022-12-31', '2025-12-31')
+ORDER BY fecha;</code></pre>
+<pre class="salida"><code class="nohighlight">   fecha    |  valor
+------------+----------
+ 2016-01-01 | 25629.09
+ 2022-12-31 | 35110.98
+ 2025-12-31 | 39727.96
+(3 rows)</code></pre>
+<p>Los tres coinciden con el SII: $25.629,09, $35.110,98 y $39.727,96. Una segunda validación es comprobar que no falten días: la UF debe tener un valor por cada día del año y la UTM, doce. Esta consulta muestra solo los años que no cumplen, así que lo correcto es que no devuelva filas:</p>
+<pre><code class="language-sql">WITH por_anio AS (
+    SELECT codigo, extract(year FROM fecha)::int AS anio, count(*) AS filas
+    FROM indicadores
+    GROUP BY codigo, anio
+)
+SELECT codigo, anio, filas
+FROM por_anio
+WHERE (codigo = 'uf'  AND filas &lt;&gt; make_date(anio, 12, 31) - make_date(anio, 1, 1) + 1)
+   OR (codigo = 'utm' AND filas &lt;&gt; 12)
+ORDER BY codigo, anio;</code></pre>
+<pre class="salida"><code class="nohighlight"> codigo | anio | filas
+--------+------+-------
+(0 rows)</code></pre>
+<p>Si la corres en un año posterior, el año en curso aparecerá incompleto: es lo esperado. Para el dólar no hay un número fijo, porque depende de los feriados de cada año:</p>
+<pre><code class="language-sql">SELECT extract(year FROM fecha)::int AS anio, count(*) AS dias_con_dolar
+FROM indicadores
+WHERE codigo = 'dolar'
+GROUP BY anio
+ORDER BY anio;</code></pre>
+<pre class="salida"><code class="nohighlight"> anio | dias_con_dolar
+------+----------------
+ 2016 |            252
+ 2017 |            247
+ 2018 |            246
+ 2019 |            248
+ 2020 |            251
+ 2021 |            250
+ 2022 |            250
+ 2023 |            247
+ 2024 |            248
+ 2025 |            248
+ 2026 |            239
+(11 rows)</code></pre>
+<p>Anota en el README qué comparaste y con qué fuente.</p>
+</details>
+
+<details class="paso"><summary>Paso 8. El informe y la publicación</summary>
+<p>El README sigue el orden que se explica más abajo, en <a href="#informe">El informe</a>: primero las conclusiones. Este es un ejemplo con las cifras de esta descarga (cambia <code>TU-USUARIO</code> por tu usuario de GitHub). Si eliges la idea A, escribe los hallazgos con tus palabras y tus cifras: en una entrevista te van a preguntar por ellos, y lo que más se valora es que sepas explicar de dónde sale cada uno.</p>
+<pre><code class="language-plaintext"># Indicadores económicos de Chile, 2016 a 2026
+
+**Pregunta:** ¿cómo han evolucionado la UF, el dólar y la UTM desde 2016, y cuánto
+se ha encarecido la vida en pesos?
+
+## Hallazgos
+
+1. **Los precios subieron cerca de 63% en once años.** La UF, que se reajusta según
+   el IPC, pasó de $25.629,09 el 1 de enero de 2016 a $41.678,50 el 31 de diciembre
+   de 2026 (+62,6%): lo que costaba $100.000 al comienzo costaba unos $162.600 al final.
+2. **2022 fue el año de mayor alza: la UF subió 13,3%**, y mayo de 2022 tuvo la mayor
+   alza mensual de todo el periodo (1,72%).
+3. **El dólar subió menos (+45,2%) y con mucho más vaivén:** a comienzos de 2018
+   estaba 17% bajo su valor inicial, y tuvo subidas bruscas en 2020 y 2022.
+4. **La UTM siguió a la UF casi exacto** (índice 162 contra 162 en diciembre de 2026),
+   porque las dos se reajustan con el IPC.
+5. **El dólar y la UF no se mueven juntos mes a mes.** Sus valores tienen una
+   correlación de 0,91 solo porque ambos suben con el tiempo; la de sus variaciones
+   mensuales es 0,10.
+
+![La UF y la UTM subieron más que el dólar](imagenes/indice.png)
+
+![La UF subió 13,3% en 2022](imagenes/variacion_uf.png)
+
+## Datos
+
+- **Fuente:** API de [mindicador.cl](https://mindicador.cl): valores diarios de la UF
+  y del dólar observado, y mensuales de la UTM.
+- **Condiciones de uso:** (revísalas en el sitio y escríbelas aquí).
+- **Periodo:** 1 de enero de 2016 a la fecha de descarga (escribe la tuya).
+- **Limpieza:** 6.877 filas leídas y 1 repetida eliminada (el dólar del 19 de abril
+  de 2022 venía dos veces). Las fechas se tomaron como texto para evitar un desfase de
+  un día en septiembre de 2022 (ver Método).
+
+## Método
+
+1. `extraer.py` descarga un año por petición y guarda las respuestas sin modificar.
+2. `limpiar.py` las junta en `datos/procesados/indicadores.csv` y se detiene si
+   encuentra una fecha con dos valores o un valor que no sea positivo.
+3. `cargar.py` carga el CSV en PostgreSQL; se puede correr varias veces sin duplicar.
+4. `sql/analisis.sql` calcula las cifras de los hallazgos.
+5. `graficos.py` genera los gráficos desde la base.
+
+## Validación
+
+Tres valores de la UF coinciden con las tablas del SII (1-1-2016, 31-12-2022 y
+31-12-2025). La UF tiene un valor por cada día de cada año y la UTM, uno por mes.
+
+## Limitaciones
+
+- La UF sigue la inflación promedio (IPC), no el alza de precios que vive cada persona.
+- El dólar observado existe solo en días hábiles, y el último año puede estar
+  incompleto según la fecha de descarga.
+- Una correlación no dice qué causa qué.
+
+## Cómo reproducirlo
+
+Necesitas Python 3 y Docker.
+
+```bash
+git clone https://github.com/TU-USUARIO/proyecto-final-indicadores.git
+cd proyecto-final-indicadores
+python -m venv .venv &amp;&amp; source .venv/bin/activate
+pip install -r requirements.txt
+docker compose up -d
+python extraer.py &amp;&amp; python limpiar.py &amp;&amp; python cargar.py &amp;&amp; python graficos.py
+```</code></pre>
+<p>Un matiz del primer hallazgo: la UF se reajusta con el IPC del mes anterior, así que la cifra mide, aproximadamente, la inflación entre fines de 2015 y fines de 2026. Ese tipo de matiz es justo lo que va en la sección de limitaciones.</p>
+<p>Para publicarlo:</p>
+<pre><code class="language-bash">git add .
+git status
+git commit -m "Proyecto final: indicadores económicos de Chile"
+gh repo create proyecto-final-indicadores --public --source . --push --description "UF, dólar y UTM desde 2016: API, limpieza con pandas, PostgreSQL, SQL y gráficos"</code></pre>
+<p>En la salida de <code>git status</code> no deben aparecer <code>.venv/</code> ni <code>datos/crudos/</code>. Si aparecen, revisa el <code>.gitignore</code> antes del commit. Los gráficos de <code>imagenes/</code> sí se suben, porque el README los muestra.</p>
+</details>
+
+<details class="paso"><summary>Paso 9 (opcional). Que se actualice solo cada mes</summary>
+<p>Es lo mismo del <a href="4-reporte-automatico.html#guia">Proyecto 4</a>: un servicio que dice qué ejecutar y un temporizador que dice cuándo. La diferencia es que aquí se corren cuatro scripts seguidos.</p>
+<pre><code class="language-ini"># ~/.config/systemd/user/indicadores.service
+[Unit]
+Description=Actualiza los indicadores del proyecto final
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/Proyectos/proyecto-final
+ExecStartPre=/usr/bin/docker start proyecto-final-db
+ExecStartPre=/bin/sh -c 'for i in $$(seq 30); do docker exec proyecto-final-db pg_isready -q -U postgres &amp;&amp; exit 0; sleep 1; done; exit 1'
+ExecStart=%h/Proyectos/proyecto-final/.venv/bin/python extraer.py
+ExecStart=%h/Proyectos/proyecto-final/.venv/bin/python limpiar.py
+ExecStart=%h/Proyectos/proyecto-final/.venv/bin/python cargar.py
+ExecStart=%h/Proyectos/proyecto-final/.venv/bin/python graficos.py</code></pre>
+<pre><code class="language-ini"># ~/.config/systemd/user/indicadores.timer
+[Unit]
+Description=Actualiza los indicadores el día 10 de cada mes
+
+[Timer]
+OnCalendar=*-*-10 09:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target</code></pre>
+<ul>
+<li>Con <code>Type=oneshot</code> se pueden poner varias líneas <code>ExecStart</code>: corren en orden, y si una falla, las siguientes no se ejecutan. Así nunca se grafica con una carga a medias.</li>
+<li>Las dos <code>ExecStartPre</code> encienden la base y esperan a que acepte conexiones, igual que en el Proyecto 4.</li>
+<li>El día 10, porque a esa altura ya están publicados los valores de la UF hasta el día 9 del mes siguiente.</li>
+</ul>
+<pre><code class="language-bash">mkdir -p ~/.config/systemd/user
+code ~/.config/systemd/user/indicadores.service ~/.config/systemd/user/indicadores.timer
+systemd-analyze --user verify ~/.config/systemd/user/indicadores.service ~/.config/systemd/user/indicadores.timer
+systemctl --user daemon-reload
+systemctl --user start indicadores.service
+journalctl --user -u indicadores.service -n 20
+systemctl --user enable --now indicadores.timer
+systemctl --user list-timers indicadores.timer</code></pre>
+<p><code>verify</code> no debe mostrar nada. <code>start</code> corre todo en ese momento, y <code>journalctl</code> muestra lo que imprimieron los scripts. El temporizador actualiza los datos y los gráficos en tu computador; subir los cambios a GitHub sigue siendo decisión tuya, con un commit.</p>
+</details>
+
+<h3 id="ideas-b-c">Si eliges la idea B o la C</h3>
+<p>El recorrido es el mismo: extraer, limpiar, cargar, analizar, graficar e informar. Lo que cambia es que el archivo viene de otra parte y trae sus propios problemas. Estas herramientas sirven para cualquier archivo grande que no conoces. Se probaron con un archivo inventado de 300.000 filas con problemas típicos de los datos públicos chilenos: codificación latin-1, punto y coma como separador y códigos que mezclan números y letras. Sus columnas no son las del Mineduc; en tu proyecto, usa los nombres que diga la descripción de variables del archivo real.</p>
+<p>Las funciones de estas tarjetas van juntas en un archivo <code>herramientas.py</code>, que empieza con <code>import pandas as pd</code> e <code>import requests</code>. Úsalas desde un notebook o desde <code>limpiar.py</code>.</p>
+
+<details class="paso"><summary>Descargar un archivo grande</summary>
+<pre><code class="language-python">def descargar_archivo(url, destino):
+    """
+    Inputs: url (str) del archivo y destino (Path) donde guardarlo.
+    Return: el tamaño descargado, en megabytes.
+    Qué hace: descarga de a 1 MB, sin cargar el archivo completo en memoria, y se detiene
+              con un error si el servidor responde con un código de error.
+    """
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    with requests.get(url, stream=True, timeout=60) as respuesta:
+        respuesta.raise_for_status()
+        with open(destino, "wb") as archivo:
+            for parte in respuesta.iter_content(chunk_size=1_048_576):
+                archivo.write(parte)
+    return destino.stat().st_size / 1_048_576</code></pre>
+<p>Con <code>stream=True</code> el archivo se escribe a medida que llega, de a 1 MB, en vez de cargarlo entero en memoria. Úsala así:</p>
+<pre><code class="language-python">from pathlib import Path
+from herramientas import descargar_archivo
+
+URL = "https://..."   # el enlace de descarga que copiaste de la página de los datos
+megas = descargar_archivo(URL, Path("datos/crudos/matricula.csv"))
+print(f"{megas:.1f} MB descargados")</code></pre>
+<ul>
+<li>Anota en el README la dirección exacta y la fecha de descarga: los portales de datos cambian sus archivos y sus enlaces.</li>
+<li>Si viene comprimido en un <code>.zip</code> con un solo CSV adentro, pandas lo lee directamente: <code>pd.read_csv("datos/crudos/matricula.zip", sep=";", encoding="latin-1")</code>. Si trae varios archivos, descomprímelo con <code>unzip matricula.zip -d datos/crudos/</code>.</li>
+<li>Deja los archivos grandes en <code>datos/crudos/</code>, que está en el <code>.gitignore</code>: GitHub rechaza archivos de más de 100 MB, y tu script los puede volver a descargar.</li>
+</ul>
+</details>
+
+<details class="paso"><summary>Primer vistazo desde la terminal</summary>
+<p>Antes de abrirlo con pandas, cuatro comandos dicen mucho de un archivo:</p>
+<pre><code class="language-bash">file -i datos/crudos/ejemplo.csv
+head -3 datos/crudos/ejemplo.csv
+wc -l datos/crudos/ejemplo.csv
+du -h datos/crudos/ejemplo.csv</code></pre>
+<pre class="salida"><code class="nohighlight">datos/crudos/ejemplo.csv: text/plain; charset=iso-8859-1
+a�o;regi�n;g�nero;�rea;matr�cula;c�digo_carrera
+2022;�uble;M;Tecnolog�a;106;6305
+2022;Biob�o;M;Salud;5;9779
+300001 datos/crudos/ejemplo.csv
+11M	datos/crudos/ejemplo.csv</code></pre>
+<ul>
+<li><code>file -i</code> adivina la codificación. <code>iso-8859-1</code> es latin-1, muy común en archivos hechos con Excel en Windows. Lo normal hoy es <code>utf-8</code>.</li>
+<li><code>head -3</code> muestra el encabezado y dos filas: así ves el separador (aquí <code>;</code>) y el formato de cada columna. Los signos <code>�</code> confirman que no es UTF-8: la terminal no sabe mostrar esas letras.</li>
+<li><code>wc -l</code> cuenta las líneas: 300.000 filas más el encabezado. Con más de unos pocos millones, conviene leer por partes.</li>
+<li><code>du -h</code> muestra el tamaño en disco. En memoria, pandas ocupa varias veces eso.</li>
+</ul>
+<p>Para ver el texto bien, conviértelo al vuelo a UTF-8:</p>
+<pre><code class="language-bash">iconv -f latin1 -t utf-8 datos/crudos/ejemplo.csv | head -3</code></pre>
+<pre class="salida"><code class="nohighlight">año;región;género;área;matrícula;código_carrera
+2022;Ñuble;M;Tecnología;106;6305
+2022;Biobío;M;Salud;5;9779</code></pre>
+</details>
+
+<details class="paso"><summary>Leerlo bien con pandas: codificación, separador y tipos</summary>
+<p>Empieza por una muestra. <code>nrows=1000</code> lee solo las primeras mil filas, y <code>sep=None</code> con <code>engine="python"</code> hace que pandas adivine el separador:</p>
+<pre><code class="language-python">import pandas as pd
+
+muestra = pd.read_csv("datos/crudos/ejemplo.csv", sep=None, engine="python",
+                      encoding="latin-1", nrows=1000)
+print(muestra.shape)
+print(muestra.head(3))</code></pre>
+<pre class="salida"><code class="nohighlight">(1000, 6)
+    año  región género        área  matrícula  código_carrera
+0  2022   Ñuble      M  Tecnología        106            6305
+1  2022  Biobío      M       Salud          5            9779
+2  2023   Ñuble      M       Salud         12            2408</code></pre>
+<p>Si las seis columnas aparecen bien separadas, ya sabes con qué opciones leer el archivo completo. Los tres problemas más comunes:</p>
+<ul>
+<li><strong>Codificación.</strong> Sin <code>encoding="latin-1"</code>, pandas asume UTF-8 y se detiene con:
+<pre class="salida"><code class="nohighlight">UnicodeDecodeError: 'utf-8' codec can't decode byte 0xf1 in position 1: invalid continuation byte</code></pre>
+El byte <code>0xf1</code> es la "ñ" de "año" en latin-1.</li>
+<li><strong>Separador.</strong> Si te equivocas de separador, no hay error: la tabla queda con una sola columna llamada <code>año;región;género;...</code>. Revisa siempre <code>tabla.shape</code>.</li>
+<li><strong>Tipos mezclados.</strong> Al leer el archivo completo con <code>sep=";"</code> aparece este aviso:
+<pre class="salida"><code class="nohighlight">DtypeWarning: Columns (5: código_carrera) have mixed types. Specify dtype option on import or set low_memory=False.</code></pre>
+No lo ignores. Pandas lee los archivos grandes por bloques y adivina el tipo de cada columna en cada bloque: en los primeros, donde los códigos son solo números, los leyó como enteros, y en los que aparecen códigos como <code>X42</code>, como texto. Resultado: el código 2712 queda una vez como número y otra como texto, y un <code>groupby</code> lo cuenta como dos carreras distintas (aquí aparecen 18.090 códigos en vez de 9.090). La solución es decir el tipo al leer:
+<pre><code class="language-python">tabla = pd.read_csv("datos/crudos/ejemplo.csv", sep=";", encoding="latin-1",
+                    dtype={"código_carrera": str})</code></pre>
+Los códigos (de carrera, de comuna, RUT) se leen siempre como texto: no se suman, y como número perderían los ceros a la izquierda.</li>
+</ul>
+</details>
+
+<details class="paso"><summary>Perfil de columnas</summary>
+<pre><code class="language-python">def perfil(tabla):
+    """
+    Inputs: tabla (DataFrame).
+    Return: DataFrame con una fila por columna: tipo, vacíos, % de vacíos, valores distintos
+            y un ejemplo.
+    Qué hace: resume en una sola tabla lo primero que hay que mirar de unos datos nuevos.
+    """
+    return pd.DataFrame({
+        "tipo": tabla.dtypes.astype(str),
+        "vacios": tabla.isna().sum(),
+        "pct_vacios": (tabla.isna().mean() * 100).round(1),
+        "distintos": tabla.nunique(),
+        "ejemplo": tabla.apply(lambda columna: columna.dropna().iloc[0] if columna.notna().any() else None),
+    })</code></pre>
+<p>Con la tabla leída como en la tarjeta anterior:</p>
+<pre><code class="language-python">from herramientas import perfil
+
+print(perfil(tabla))
+print(tabla.memory_usage(deep=True).sum() / 1e6, "MB en memoria")</code></pre>
+<pre class="salida"><code class="nohighlight">                 tipo  vacios  pct_vacios  distintos     ejemplo
+año             int64       0         0.0          3        2022
+región            str       0         0.0          5       Ñuble
+género            str       0         0.0          2           M
+área              str       0         0.0          4  Tecnología
+matrícula       int64       0         0.0        120         106
+código_carrera    str       0         0.0       9090        6305
+83.146425 MB en memoria</code></pre>
+<p>Qué mirar:</p>
+<ul>
+<li><strong>tipo:</strong> una columna de números que aparece como <code>str</code> tiene algo que no es número (un guion, una coma decimal, un "s/i"). En pandas 3 el texto aparece como <code>str</code>; en versiones anteriores, como <code>object</code>.</li>
+<li><strong>vacios y pct_vacios:</strong> una columna con mucho vacío puede no servir, o necesitar una decisión que tienes que documentar.</li>
+<li><strong>distintos:</strong> si "región" tuviera 20 valores distintos, cuando Chile tiene 16 regiones, hay nombres escritos de varias formas que unificar, como en el Proyecto 3.</li>
+<li><strong>Memoria:</strong> un archivo de 11 MB ocupa 83 MB en pandas. Con uno de 1 GB ya no cabría en muchos computadores, y por eso existe la tarjeta siguiente.</li>
+</ul>
+</details>
+
+<details class="paso"><summary>Archivos más grandes que la memoria: leer por partes</summary>
+<pre><code class="language-python">def sumar_por_partes(ruta, columnas, agrupar_por, sumar, **opciones):
+    """
+    Inputs: ruta del CSV, columnas (lista) que se leen, agrupar_por (lista de columnas),
+            sumar (nombre de la columna que se suma) y opciones de lectura (sep, encoding...).
+    Return: DataFrame con la suma de 'sumar' por cada combinación de agrupar_por.
+    Qué hace: lee el archivo de a 100.000 filas, agrupa cada parte y al final junta los
+              resultados parciales, así un archivo más grande que la memoria se procesa igual.
+    """
+    partes = []
+    for parte in pd.read_csv(ruta, usecols=columnas, chunksize=100_000, **opciones):
+        partes.append(parte.groupby(agrupar_por)[sumar].sum())
+    return pd.concat(partes).groupby(level=agrupar_por).sum().reset_index()</code></pre>
+<p><code>usecols</code> lee solo las columnas que necesitas, y <code>chunksize</code> entrega el archivo de a 100.000 filas. Cada parte se agrupa por separado y al final se suman los resultados parciales:</p>
+<pre><code class="language-python">from herramientas import sumar_por_partes
+
+por_anio = sumar_por_partes("datos/crudos/ejemplo.csv", ["año", "género", "matrícula"],
+                            ["año", "género"], "matrícula", sep=";", encoding="latin-1")
+print(por_anio)</code></pre>
+<pre class="salida"><code class="nohighlight">    año género  matrícula
+0  2022      F    3031156
+1  2022      M    3040192
+2  2023      F    3014540
+3  2023      M    3000952
+4  2024      F    3005189
+5  2024      M    3049718</code></pre>
+<p>Es exactamente lo mismo que leer todo el archivo y agrupar; se comprobó comparando ambos resultados. Sirve para sumas y conteos, pero <strong>no para promedios</strong>: el promedio de los promedios de cada parte está mal si las partes tienen distinto tamaño. Para un promedio, suma y cuenta por partes, y divide al final.</p>
+</details>
+
+<details class="paso"><summary>Cargarlo a PostgreSQL</summary>
+<p>Dos formas, con lo que tardaron en cargar las 300.000 filas del archivo de prueba:</p>
+<p><strong><code>to_sql</code> por lotes (3,3 segundos).</strong> Lo más simple, desde pandas:</p>
+<pre><code class="language-python">from sqlalchemy import create_engine
+
+motor = create_engine("postgresql+psycopg://postgres:practica@localhost:5433/indicadores")
+tabla.to_sql("matricula_carga", motor, if_exists="replace", index=False, chunksize=10_000)</code></pre>
+<p>Cambia <code>indicadores</code> por la base de tu proyecto. <code>to_sql</code> crea la tabla sola, sin clave primaria. Para una tabla de paso está bien; la tabla final, con su clave primaria, créala con SQL como en el paso 4. No agregues <code>method="multi"</code>, que aparece en muchos tutoriales: aquí fue seis veces más lento (19,6 segundos) y falla con <code>number of parameters must be between 0 and 65535</code> cuando las filas por lote multiplicadas por las columnas pasan de 65.535.</p>
+<p><strong><code>COPY</code> (0,2 segundos).</strong> El comando de PostgreSQL para cargar archivos; para millones de filas es la opción correcta. Primero crea la tabla con las columnas en el mismo orden que el archivo:</p>
+<pre><code class="language-sql">CREATE TABLE matricula (
+    anio           int,
+    region         text,
+    genero         text,
+    area           text,
+    matricula      int,
+    codigo_carrera text
+);</code></pre>
+<p>Y después, desde la carpeta del proyecto:</p>
+<pre><code class="language-bash">docker compose exec -T db psql -U postgres -d indicadores -c "COPY matricula FROM STDIN WITH (FORMAT csv, HEADER true, DELIMITER ';', ENCODING 'LATIN1')" &lt; datos/crudos/ejemplo.csv</code></pre>
+<p>La respuesta es <code>COPY 300000</code>. <code>HEADER true</code> salta el encabezado, y <code>ENCODING 'LATIN1'</code> convierte las tildes y las eñes al vuelo, sin tener que transformar el archivo antes.</p>
+<aside class="ojo"><strong>Privacidad</strong>Aunque los datos sean anónimos, publica solo tablas agregadas, nunca filas individuales. Y no publiques grupos muy pequeños (por ejemplo, menos de 10 personas en una carrera de una región): con pocos casos, alguien podría reconocer a una persona.</aside>
+</details>
+
+<h3 id="atascos">Si algo falla</h3>
+<div class="tabla"><table>
+<thead><tr><th>Lo que ves</th><th>Qué significa y qué hacer</th></tr></thead>
+<tbody>
+<tr><td><code>utm 2019: sin respuesta; reintento en 10 segundos</code></td><td>Normal: la API tardó en responder y el script reintenta solo. Si después de tres intentos termina con <code>requests.exceptions.ReadTimeout</code>, espera unos minutos y vuelve a correrlo: lo ya descargado no se repite.</td></tr>
+<tr><td><code>requests.exceptions.ConnectionError</code> con <code>Failed to resolve 'mindicador.cl'</code></td><td>No hay internet, o el nombre del sitio está mal escrito.</td></tr>
+<tr><td><code>ValueError: La API no devolvió datos para dolares 2016: No se ha encontrado el indicador económico</code>, o <code>requests.exceptions.HTTPError: 500 Server Error</code></td><td>El código del indicador está mal escrito (la API responde de una de las dos formas, según el momento). Los de este proyecto son <code>uf</code>, <code>dolar</code> y <code>utm</code>; la lista completa está en <code>https://mindicador.cl/api</code>.</td></tr>
+<tr><td><code>KeyError: 'serie'</code> al limpiar</td><td>Hay un archivo en <code>datos/crudos/</code> que no es una respuesta válida, quizás guardado por una versión del script sin el control de <code>"serie"</code>. Bórralo y vuelve a correr <code>extraer.py</code>.</td></tr>
+<tr><td><code>The container name "/proyecto-final-db" is already in use</code></td><td>Ya existe un contenedor con ese nombre, quizás de una prueba anterior. Míralo con <code>docker ps -a</code>. Si no necesitas sus datos, bórralo con <code>docker rm proyecto-final-db</code>; si no, cambia el <code>container_name</code>.</td></tr>
+<tr><td><code>Bind for 127.0.0.1:5433 failed: port is already allocated</code></td><td>Otro contenedor ya usa el puerto 5433 (<code>docker ps</code> te dice cuál). Usa otro puerto en <code>compose.yaml</code> y en la dirección de conexión de los scripts, o pásalo con <code>DB_URL</code>.</td></tr>
+<tr><td><code>port 5433 failed: Connection refused</code></td><td>La base está apagada. Enciéndela con <code>docker compose up -d</code> desde la carpeta del proyecto.</td></tr>
+<tr><td><code>port 5433 failed: server closed the connection unexpectedly</code></td><td>La base está arrancando; la primera vez tarda un par de segundos más. Espera y repite.</td></tr>
+<tr><td><code>FATAL:  database "indicadores" does not exist</code></td><td>El volumen se creó antes con otro <code>POSTGRES_DB</code>, que solo se aplica la primera vez. Crea la base con <code>docker compose exec db createdb -U postgres indicadores</code>, o parte de cero con <code>docker compose down -v</code> (borra los datos) y <code>docker compose up -d</code>.</td></tr>
+<tr><td><code>relation "indicadores" does not exist</code></td><td>La tabla todavía no existe: corre <code>cargar.py</code>, que la crea. Si ya lo hiciste, estás conectado a otra base: revisa que sea el puerto 5433 y la base <code>indicadores</code>.</td></tr>
+<tr><td><code>UniqueViolation) duplicate key value violates unique constraint "indicadores_pkey"</code></td><td>Al <code>INSERT</code> le falta el <code>ON CONFLICT (codigo, fecha) DO NOTHING</code> y esas filas ya estaban cargadas (paso 4).</td></tr>
+<tr><td><code>AssertionError: Hay fechas con dos valores distintos</code>, o un dólar en domingo</td><td>Casi seguro convertiste la zona horaria en vez de tomar los primeros 10 caracteres de la fecha (paso 3).</td></tr>
+<tr><td><code>ModuleNotFoundError: No module named 'psycopg2'</code></td><td>La dirección dice <code>postgresql+psycopg2://</code>. Cámbiala a <code>postgresql+psycopg://</code>, que usa el psycopg que instalaste.</td></tr>
+<tr><td><code>UnicodeDecodeError: 'utf-8' codec can't decode byte</code></td><td>El archivo no está en UTF-8. Revísalo con <code>file -i</code> y lee con <code>encoding="latin-1"</code>.</td></tr>
+<tr><td>La tabla tiene una sola columna con punto y coma en el nombre</td><td>Separador equivocado: <code>sep=";"</code>, o <code>sep=None, engine="python"</code> para que pandas lo adivine.</td></tr>
+<tr><td><code>DtypeWarning: Columns (...) have mixed types</code></td><td>Indica el tipo al leer, por ejemplo <code>dtype={"código_carrera": str}</code>. No lo ignores: un mismo código puede quedar como dos grupos distintos.</td></tr>
+<tr><td>El computador se pone lento o Python se cierra al leer un archivo</td><td>El archivo no cabe en memoria. Lee solo las columnas que necesitas (<code>usecols</code>) y por partes (<code>chunksize</code>).</td></tr>
+<tr><td><code>number of parameters must be between 0 and 65535</code></td><td>Usaste <code>to_sql</code> con <code>method="multi"</code>. Quítalo, o carga con <code>COPY</code>.</td></tr>
+<tr><td><code>status=203/EXEC</code> en el servicio de systemd</td><td>La ruta del Python del entorno virtual está mal; mira la fila equivalente en <a href="4-reporte-automatico.html#atascos">el Proyecto 4</a>.</td></tr>
+</tbody></table></div>
+<aside class="nota"><strong>Al terminar la sesión</strong>Apaga la base del proyecto desde su carpeta con <code>docker compose stop</code>. Los datos quedan guardados y la vuelves a encender con <code>docker compose up -d</code>.</aside>
 
 <h2 id="informe">El informe</h2>
 <p>El README de este proyecto es un informe corto, y se escribe al revés de como se trabajó: primero las conclusiones, después cómo se llegó a ellas.</p>

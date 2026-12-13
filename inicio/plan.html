@@ -134,6 +134,19 @@
 </ol>
 <p>Los complementos y los proyectos 6 y 7 pueden esperar al semestre.</p>
 
+<h2 id="atascado">Cuando te atascas</h2>
+<p>Te vas a atascar, y está bien: en una práctica pasa todos los días, y saber destrabarte solo es justamente lo que se valora en un practicante. Cada proyecto de esta guía trae una <strong>guía paso a paso</strong> con el código completo y una tabla <strong>Si algo falla</strong> con los errores más comunes. Si tu problema no está ahí, sigue este orden:</p>
+<ol>
+<li><strong>Lee el error completo.</strong> En Python, la última línea dice qué pasó (<code>KeyError: 'fecha'</code>) y las de arriba dicen dónde; busca la primera línea que sea de tu archivo. En PostgreSQL, el error marca con <code>^</code> el punto exacto donde se confundió, y a veces trae una pista (<code>HINT</code>).</li>
+<li><strong>Achica el problema.</strong> Ejecuta solo el paso que falla: la CTE sola, la función con un ejemplo en la terminal, la fórmula en una celda aparte. Un error en 40 líneas es difícil; en 3 líneas suele ser obvio.</li>
+<li><strong>Mira los datos intermedios.</strong> En SQL, <code>SELECT ... LIMIT 10</code> de cada paso. En pandas, <code>print(df.shape)</code>, <code>df.head()</code> y <code>df.dtypes</code>. En Excel, pon la fórmula intermedia en una celda. Casi siempre el problema es que los datos no son lo que creías: un número guardado como texto, un espacio de más, un filtro que deja fuera filas.</li>
+<li><strong>Usa los números de control para ubicar el error.</strong> Si el total calza pero el detalle no, el problema está en la agrupación; si ni el total calza, está en los filtros.</li>
+<li><strong>Busca el mensaje exacto</strong> entre comillas, sin tus nombres de columnas ni de archivos. Lee primero la documentación oficial de la función (cada página la enlaza) y después Stack Overflow, donde casi todos los errores comunes ya tienen respuesta.</li>
+<li><strong>Mira solo el paso que necesitas</strong> en la guía paso a paso o en la solución de referencia. Antes de copiar, encuentra en qué se diferencia de lo tuyo: esa diferencia es lo que aprendes.</li>
+<li><strong>Si llevas 40 minutos igual, cambia de tarea.</strong> Anota la pregunta concreta, avanza en otra parte y vuelve después. Explicar el problema en voz alta, a alguien o a nadie, ayuda más de lo que parece: al ordenar la explicación aparece la causa.</li>
+<li><strong>Anótalo al resolverlo.</strong> Una tabla de "error, causa y solución" en tu apunte de Obsidian te ahorra la próxima vez, y sirve como ejemplo en una entrevista ("una vez me pasó que...").</li>
+</ol>
+
 <div class="fin-pagina"><button class="marcar" type="button">Marcar como terminada</button></div>
 <nav class="anterior-siguiente" aria-label="Páginas anterior y siguiente"></nav>
 </main>

@@ -13,6 +13,7 @@ import os
 
 import psycopg
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import JSONResponse
 from psycopg.rows import dict_row
 from pydantic import BaseModel
 
@@ -54,6 +55,17 @@ def consultar(sql, parametros=None):
     """
     with psycopg.connect(DSN, row_factory=dict_row) as conexion:
         return conexion.execute(sql, parametros or {}).fetchall()
+
+
+@app.exception_handler(psycopg.OperationalError)
+def base_no_disponible(request, error):
+    """
+    Inputs: request (la petición que falló) y error (el psycopg.OperationalError).
+    Return: respuesta JSON con código 503.
+    Qué hace: si la base no responde, avisa con 503 (servicio no disponible) en vez
+              de un 500 genérico, que no le dice nada a quien usa la API.
+    """
+    return JSONResponse(status_code=503, content={"detail": "La base de datos no está disponible"})
 
 
 @app.get("/salud")
